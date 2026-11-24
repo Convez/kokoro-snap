@@ -1,0 +1,6 @@
+.direnv/
+result
+*.snap
+*.comp
+components/*/
+!components/*/component.yaml
