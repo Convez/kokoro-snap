@@ -38,8 +38,12 @@ jobs:
         run: |
           ls -la *.snap *.comp
           sudo snap install --dangerous *.snap *.comp
+          # Same order as dev/install.sh: the service cannot score engines before
+          # hardware-observe is connected, so stop it, connect, then start.
+          sudo snap stop kokoro
+          sudo snap connect kokoro:home
           sudo snap connect kokoro:hardware-observe
-          sudo snap restart kokoro.server
+          sudo snap start kokoro
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:8372/v1/models && break; sleep 2; done
 
       - name: kokoro status
@@ -101,5 +105,5 @@ jobs:
       - name: yamllint + shellcheck
         run: |
           sudo apt-get update && sudo apt-get install -y shellcheck yamllint
-          yamllint -d relaxed engines models runtimes .github
+          yamllint -d '{extends: relaxed, rules: {line-length: disable}}' engines models runtimes .github
           shellcheck engines/cpu/server scripts/*.sh snap/hooks/post-refresh

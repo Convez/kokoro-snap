@@ -6,8 +6,8 @@ on:
   push:
     branches:
       - main
-  
-  workflow_dispatch: # manual trigger 
+
+  workflow_dispatch: # manual trigger
 
 
 # Keep one CICD run active at a time so publish/test/promote happen in order
