@@ -44,7 +44,7 @@ jobs:
           sudo snap connect kokoro:home
           sudo snap connect kokoro:hardware-observe
           sudo snap start kokoro
-          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8372/v1/models && break; sleep 2; done
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:18372/v1/models && break; sleep 2; done
 
       - name: kokoro status
         run: |
@@ -54,7 +54,7 @@ jobs:
 
       - name: API synthesis + ffprobe
         run: |
-          curl -sf -X POST http://127.0.0.1:8372/v1/audio/speech \
+          curl -sf -X POST http://127.0.0.1:18372/v1/audio/speech \
             -H 'Content-Type: application/json' \
             -d '{"model":"kokoro-82m","input":"The quick brown fox jumps over the lazy dog.","voice":"af_heart","response_format":"wav"}' \
             -o api.wav
@@ -63,7 +63,7 @@ jobs:
 
       - name: Streaming (chunked) synthesis
         run: |
-          curl -sf -N -X POST http://127.0.0.1:8372/v1/audio/speech \
+          curl -sf -N -X POST http://127.0.0.1:18372/v1/audio/speech \
             -H 'Content-Type: application/json' \
             -d '{"input":"First sentence here. And a second one follows it.","stream":true}' -o stream.wav
           ffprobe -v error -show_entries format=duration -of default=nw=1 stream.wav

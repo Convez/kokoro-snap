@@ -4,8 +4,8 @@ tag="snap.$SNAP_INSTANCE_NAME.hook.install"
 exec 1> >(tee >(logger --tag="$tag"))
 exec 2> >(logger --stderr --priority error --tag="$tag")
 
-# Generic config. 8372 = API port, 8373 reserved (registry PR pending Enrico's approval).
-modelctl set --package http.port="8372"
+# Generic config. 18372 = API port, 18373 reserved. Deliberately outside the canonical network-ports table (8324-8371+).
+modelctl set --package http.port="18372"
 modelctl set --package http.host="127.0.0.1"
 modelctl set --package verbose="false"
 
