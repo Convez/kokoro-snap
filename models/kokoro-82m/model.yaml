@@ -1,0 +1,12 @@
+name: kokoro-82m
+description: Kokoro-82M text-to-speech model (ONNX, fp32) with 54 voice packs.
+model-card-url: https://huggingface.co/hexgrad/Kokoro-82M
+quantization: FP32
+disk-size: 350M # model.onnx 325M + voices 28M; re-measure from the built .comp
+capabilities:
+  - text-to-speech
+components:
+  - model-kokoro-82m
+environment:
+  - MODEL_FILE=$SNAP_COMPONENTS/model-kokoro-82m/model.onnx
+  - VOICES_DIR=$SNAP_COMPONENTS/model-kokoro-82m/voices

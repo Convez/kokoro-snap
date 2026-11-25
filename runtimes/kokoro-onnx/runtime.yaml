@@ -1,0 +1,11 @@
+name: kokoro-onnx
+servers:
+  openai:
+    protocol: http
+    base-path: /v1
+environment:
+  - PYTHONPATH=$SNAP_COMPONENTS/kokoro-onnx/site-packages
+  - LD_LIBRARY_PATH=$LD_LIBRARY_PATH:$SNAP_COMPONENTS/kokoro-onnx/usr/lib/$ARCH_TRIPLET
+  - ESPEAK_DATA_PATH=$SNAP_COMPONENTS/kokoro-onnx/usr/lib/$ARCH_TRIPLET/espeak-ng-data
+components:
+  - kokoro-onnx

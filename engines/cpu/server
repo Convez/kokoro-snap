@@ -1,0 +1,17 @@
+#!/bin/bash -eu
+
+port="$(modelctl get http.port)"
+host="$(modelctl get http.host)"
+voice="$(modelctl get default-voice)"
+model_name=$("$SNAP_NAME" model --format=json | jq -r '.name')
+
+set -x
+# TODO: kokoro-adapter is not written yet (OpenAI-compatible /v1/audio/speech + /v1/models).
+exec python3 "$SNAP/bin/kokoro-adapter.py" \
+  --model-file "$MODEL_FILE" \
+  --voices-dir "$VOICES_DIR" \
+  --model-name "$model_name" \
+  --default-voice "$voice" \
+  --host "$host" \
+  --port "$port" \
+  "$@"

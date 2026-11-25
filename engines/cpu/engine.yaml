@@ -1,0 +1,25 @@
+name: cpu
+summary: CPU inference for Kokoro-82M
+description: |
+  Runs the Kokoro-82M text-to-speech model on the CPU using ONNX Runtime
+  and the kokoro-onnx package.
+  Works on amd64 and arm64 CPUs.
+vendor: Canonical Ltd
+grade: devel # stable only after the Definition of Done passes
+
+devices:
+  anyof:
+    - type: cpu
+      architecture: amd64
+    - type: cpu
+      architecture: arm64
+
+runtime: kokoro-onnx
+
+model:
+  default: kokoro-82m
+  options:
+    - kokoro-82m
+
+configurations:
+  default-voice: af_heart
