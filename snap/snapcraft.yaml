@@ -16,7 +16,7 @@ description: |
 
   `kokoro status`
 
-  `curl -X POST http://127.0.0.1:8372/v1/audio/speech -H 'Content-Type: application/json' -d '{"input":"Hello","voice":"af_heart"}' -o out.wav`
+  `curl -X POST http://127.0.0.1:18372/v1/audio/speech -H 'Content-Type: application/json' -d '{"input":"Hello","voice":"af_heart"}' -o out.wav`
 
   **License:**
 

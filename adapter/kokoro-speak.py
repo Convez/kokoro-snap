@@ -7,7 +7,7 @@ p.add_argument("text", nargs="?", help="text to speak (default: read stdin)")
 p.add_argument("-o", "--output", required=True, help="output file (.wav)")
 p.add_argument("--voice", default=None)
 p.add_argument("--speed", type=float, default=1.0)
-p.add_argument("--url", required=True, help="API base url, e.g. http://127.0.0.1:8372/v1")
+p.add_argument("--url", required=True, help="API base url, e.g. http://127.0.0.1:18372/v1")
 a = p.parse_args()
 text = a.text if a.text is not None else sys.stdin.read()
 body = {"input": text, "speed": a.speed, "response_format": "wav"}

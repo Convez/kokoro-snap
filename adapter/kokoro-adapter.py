@@ -138,7 +138,7 @@ def main():
     p.add_argument("--model-name", default="kokoro-82m")
     p.add_argument("--default-voice", default="af_heart")
     p.add_argument("--host", default="127.0.0.1")
-    p.add_argument("--port", type=int, default=8372)
+    p.add_argument("--port", type=int, default=18372)
     a = p.parse_args()
     app = App(a)
     print(f"kokoro-adapter: {len(app.voices)} voices, listening on {a.host}:{a.port}", flush=True)
