@@ -58,12 +58,13 @@ slots:
 
 apps:
   kokoro:
-    command: bin/modelctl
+    command: bin/kokoro.sh
     completer: bin/snap-completer.bash
     plugs:
       - hardware-observe
       - opengl
       - network
+      - home
 
   server:
     command: bin/server.sh
@@ -95,11 +96,6 @@ parts:
       - on amd64: https://github.com/canonical/inference-snaps/releases/download/v2.0.0-rc.2/modelctl-linux-amd64.tar.xz
       - on arm64: https://github.com/canonical/inference-snaps/releases/download/v2.0.0-rc.2/modelctl-linux-arm64.tar.xz
     plugin: dump
-    override-build: |
-      # For tab completion
-      ln --symbolic ./modelctl bin/kokoro
-
-      craftctl default
 
   engines:
     source: engines
@@ -126,6 +122,7 @@ parts:
       - jq
     organize:
       "server.sh": bin/
+      "kokoro.sh": bin/
 
   adapter:
     source: adapter
@@ -135,6 +132,7 @@ parts:
       - libpython3.12-stdlib
     organize:
       "kokoro-adapter.py": bin/kokoro-adapter.py
+      "kokoro-speak.py": bin/kokoro-speak.py
 
   local-component-files:
     plugin: cmake
