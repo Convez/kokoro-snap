@@ -1,0 +1,18 @@
+Kokoro inference snap
+
+This snap bundles the following third-party software and models:
+
+- Kokoro-82M model and voices, (c) hexgrad, licensed under Apache-2.0.
+  https://huggingface.co/hexgrad/Kokoro-82M
+  ONNX export: https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX (Apache-2.0)
+- kokoro-onnx, licensed under the MIT License.
+  https://github.com/thewh1teagle/kokoro-onnx
+- ONNX Runtime, licensed under the MIT License.
+- phonemizer, licensed under GPL-3.0-or-later.
+- espeak-ng (bundled by espeakng-loader), licensed under GPL-3.0-or-later.
+  Source: https://github.com/espeak-ng/espeak-ng
+- Python packages: numpy (BSD-3-Clause), flatbuffers (Apache-2.0), protobuf (BSD-3-Clause),
+  joblib (BSD-3-Clause), attrs (MIT), packaging (Apache-2.0 OR BSD-2-Clause),
+  typing-extensions (PSF-2.0), cloudpickle (BSD-3-Clause), dlinfo (see PyPI).
+
+See /snap/kokoro/current/usr/share/doc for the license texts of all bundled software.

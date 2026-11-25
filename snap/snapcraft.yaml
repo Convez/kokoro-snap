@@ -1,0 +1,201 @@
+name: kokoro
+title: Kokoro
+base: core24
+summary: Local text-to-speech with the Kokoro-82M inference snap
+description: |
+  Kokoro-82M is a lightweight, high quality text-to-speech model.
+
+  This snap serves it on the CPU through an OpenAI-compatible HTTP API
+  (POST /v1/audio/speech, with optional chunked audio streaming) and a CLI.
+
+  **Install:**
+
+  `sudo snap install kokoro`
+
+  **Use:**
+
+  `kokoro status`
+
+  `curl -X POST http://127.0.0.1:8372/v1/audio/speech -H 'Content-Type: application/json' -d '{"input":"Hello","voice":"af_heart"}' -o out.wav`
+
+  **License:**
+
+  The Kokoro-82M model is provided by hexgrad under the Apache-2.0 license.
+  The phonemizer and espeak-ng components are GPL-3.0.
+
+  The licenses of all the bundled software can be found after installing the snap at
+  `/snap/kokoro/current/usr/share/doc`.
+
+icon: snap/gui/icon-256.png # TODO: placeholder copied from the nomic sibling, replace
+website: https://documentation.ubuntu.com/inference-snaps
+source-code: https://github.com/canonical/kokoro-snap
+issues: https://github.com/canonical/inference-snaps/issues
+
+adopt-info: version
+
+grade: devel # stable only after the Definition of Done passes
+confinement: strict
+compression: lzo
+
+assumes:
+  - snapd2.68
+
+platforms:
+  amd64:
+  arm64:
+
+environment:
+  SNAP_COMPONENTS: /snap/$SNAP_INSTANCE_NAME/components/$SNAP_REVISION
+  ARCH_TRIPLET: $CRAFT_ARCH_TRIPLET_BUILD_FOR
+
+slots:
+  provider:
+    interface: content
+    content: inference-provider
+    source:
+      read:
+        - $SNAP_COMMON/share/provider
+
+plugs:
+  home:
+
+apps:
+  kokoro:
+    command: bin/modelctl
+    completer: bin/snap-completer.bash
+    plugs:
+      - hardware-observe
+      - opengl
+      - network
+
+  server:
+    command: bin/server.sh
+    daemon: simple
+    plugs:
+      - network-bind
+      - hardware-observe
+      - opengl
+      - home
+
+parts:
+  version:
+    after: [cli]
+    plugin: nil
+    source: .
+    build-packages:
+      - jq
+      - git
+    override-pull: |
+      # Do nothing. This significantly reduces build time when sourcing large files.
+    override-build: |
+      set -eo pipefail
+      cli_version=$($CRAFT_STAGE/bin/modelctl version --format=json | jq .cli --raw-output)
+      git_hash=$(git -C "$SNAPCRAFT_PROJECT_DIR" describe --always)
+      craftctl set version="${cli_version#v}+${git_hash}"
+
+  cli:
+    source:
+      - on amd64: https://github.com/canonical/inference-snaps/releases/download/v2.0.0-rc.2/modelctl-linux-amd64.tar.xz
+      - on arm64: https://github.com/canonical/inference-snaps/releases/download/v2.0.0-rc.2/modelctl-linux-arm64.tar.xz
+    plugin: dump
+    override-build: |
+      # For tab completion
+      ln --symbolic ./modelctl bin/kokoro
+
+      craftctl default
+
+  engines:
+    source: engines
+    plugin: dump
+    organize:
+      "*": engines/
+
+  models:
+    source: models
+    plugin: dump
+    organize:
+      "*": models/
+
+  runtimes:
+    source: runtimes
+    plugin: dump
+    organize:
+      "*": runtimes/
+
+  scripts:
+    source: scripts
+    plugin: dump
+    stage-packages:
+      - jq
+    organize:
+      "server.sh": bin/
+
+  adapter:
+    source: adapter
+    plugin: dump
+    stage-packages:
+      - python3-minimal
+      - libpython3.12-stdlib
+    organize:
+      "kokoro-adapter.py": bin/kokoro-adapter.py
+
+  local-component-files:
+    plugin: cmake
+    source: components
+    override-build: |
+      cp -rf --archive --link --no-dereference ${CRAFT_PART_SRC}/* ${CRAFT_PART_INSTALL}
+    organize:
+      "model-kokoro-82m/*": (component/model-kokoro-82m)
+    prime:
+      - -*   # exclude everything not explicitly organized
+
+  # Python runtime deps (pinned in requirements/kokoro-onnx.txt) go in a component.
+  # espeakng-loader bundles libespeak-ng + espeak-ng-data (GPL-3.0).
+  kokoro-onnx:
+    plugin: nil
+    source: requirements
+    build-packages:
+      - python3-pip
+      - python3-venv
+    override-build: |
+      pip install --no-deps --break-system-packages \
+        --target "$CRAFT_PART_INSTALL/site-packages" \
+        -r "$CRAFT_PART_SRC/kokoro-onnx.txt"
+    organize:
+      "*": (component/kokoro-onnx)
+
+  notice:
+    plugin: nil
+    source: NOTICE
+    source-type: file
+    override-build: |
+      license_dir=$CRAFT_PART_INSTALL/usr/share/doc
+      mkdir -p $license_dir
+      cp NOTICE $license_dir/
+      cp $SNAPCRAFT_PROJECT_DIR/LICENSE $license_dir/
+
+  cli-dependencies:
+    plugin: nil
+    stage-packages:
+      - pciutils # lspci
+      - coreutils # nproc
+
+components:
+  model-kokoro-82m:
+    type: standard
+    summary: Kokoro-82M ONNX model weights and voice packs
+    description: |
+      Kokoro-82M (hexgrad, Apache-2.0) as an fp32 ONNX graph, plus 54 voice packs.
+
+  kokoro-onnx:
+    type: standard
+    summary: ONNX Runtime and kokoro-onnx (CPU)
+    description: |
+      Python site-packages for CPU inference: kokoro-onnx, onnxruntime, phonemizer
+      and espeakng-loader (bundles espeak-ng, GPL-3.0).
+
+lint:
+  ignore:
+    - metadata:
+      - license
+      - contact
