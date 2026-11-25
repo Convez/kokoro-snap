@@ -4,3 +4,4 @@ result
 *.comp
 components/*/
 !components/*/component.yaml
+downloads/
