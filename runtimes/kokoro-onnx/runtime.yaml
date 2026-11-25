@@ -4,8 +4,7 @@ servers:
     protocol: http
     base-path: /v1
 environment:
+  # espeakng_loader ships libespeak-ng + espeak-ng-data inside site-packages
   - PYTHONPATH=$SNAP_COMPONENTS/kokoro-onnx/site-packages
-  - LD_LIBRARY_PATH=$LD_LIBRARY_PATH:$SNAP_COMPONENTS/kokoro-onnx/usr/lib/$ARCH_TRIPLET
-  - ESPEAK_DATA_PATH=$SNAP_COMPONENTS/kokoro-onnx/usr/lib/$ARCH_TRIPLET/espeak-ng-data
 components:
   - kokoro-onnx

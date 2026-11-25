@@ -56,9 +56,6 @@ slots:
       read:
         - $SNAP_COMMON/share/provider
 
-plugs:
-  home:
-
 apps:
   kokoro:
     command: bin/modelctl
