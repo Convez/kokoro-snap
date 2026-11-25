@@ -9,7 +9,7 @@ set -x
 # TODO: kokoro-adapter is not written yet (OpenAI-compatible /v1/audio/speech + /v1/models).
 exec python3 "$SNAP/bin/kokoro-adapter.py" \
   --model-file "$MODEL_FILE" \
-  --voices-dir "$VOICES_DIR" \
+  --voices-file "$VOICES_FILE" \
   --model-name "$model_name" \
   --default-voice "$voice" \
   --host "$host" \

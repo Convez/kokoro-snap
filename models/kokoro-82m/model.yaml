@@ -9,4 +9,4 @@ components:
   - model-kokoro-82m
 environment:
   - MODEL_FILE=$SNAP_COMPONENTS/model-kokoro-82m/model.onnx
-  - VOICES_DIR=$SNAP_COMPONENTS/model-kokoro-82m/voices
+  - VOICES_FILE=$SNAP_COMPONENTS/model-kokoro-82m/voices.npz

@@ -56,10 +56,20 @@ init-submodules:
 		git submodule update --init; \
 	fi
 
-# TODO: Update to match the expected model(s):
-download-models: download-model-E4B-Q4_K_M
+# Kokoro-82M ONNX export (Apache-2.0), pinned to a commit. Never use `main`.
+# Hashes of every file are in SHA256SUMS.model; the weights were cross-checked
+# against hexgrad/Kokoro-82M @ f3ff3571791e39611d31c381e3a41a3af07b4987.
+KOKORO_ONNX_REPO := onnx-community/Kokoro-82M-v1.0-ONNX
+KOKORO_ONNX_REV  := 1939ad2a8e416c0acfeecc08a694d14ef25f2231
+KOKORO_DL        := downloads/onnx-hf
+KOKORO_COMP      := components/model-kokoro-82m
 
-# TODO: Update to match the model. Add one target per model.
-download-model-E4B-Q4_K_M:
-	$(hf) download unsloth/gemma-4-E4B-it-GGUF gemma-4-E4B-it-Q4_K_M.gguf \
-		--local-dir model-weights/model-e4b-q4-k-m-gguf/
+download-models: download-model-kokoro-82m
+
+download-model-kokoro-82m:
+	$(hf) download $(KOKORO_ONNX_REPO) onnx/model.onnx --revision $(KOKORO_ONNX_REV) --local-dir $(KOKORO_DL)
+	$(hf) download $(KOKORO_ONNX_REPO) --include "voices/*" --revision $(KOKORO_ONNX_REV) --local-dir $(KOKORO_DL)
+	cd $(KOKORO_DL) && sha256sum --check --quiet ../../SHA256SUMS.model
+	mkdir -p $(KOKORO_COMP)
+	cp $(KOKORO_DL)/onnx/model.onnx $(KOKORO_COMP)/model.onnx
+	uv run --no-project --with numpy python tools/pack-voices.py $(KOKORO_DL)/voices $(KOKORO_COMP)/voices.npz
