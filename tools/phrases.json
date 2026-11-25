@@ -1,0 +1,13 @@
+[
+  {"id": "en-us-heart",  "voice": "af_heart",  "whisper": "en", "text": "The quick brown fox jumps over the lazy dog."},
+  {"id": "en-us-michael","voice": "am_michael","whisper": "en", "text": "Please remember to lock the door before you leave the house tonight."},
+  {"id": "en-gb-emma",   "voice": "bf_emma",   "whisper": "en", "text": "The weather in London is rarely as bad as people say it is."},
+  {"id": "en-gb-george", "voice": "bm_george", "whisper": "en", "text": "Numbers such as one hundred and twenty three are spoken in full."},
+  {"id": "es-dora",      "voice": "ef_dora",   "whisper": "es", "text": "El rápido zorro marrón salta sobre el perro perezoso."},
+  {"id": "fr-siwis",     "voice": "ff_siwis",  "whisper": "fr", "text": "Le petit chat dort tranquillement sur le canapé du salon."},
+  {"id": "it-sara",      "voice": "if_sara",   "whisper": "it", "text": "Domani andremo al mercato per comprare frutta e verdura fresca."},
+  {"id": "pt-dora",      "voice": "pf_dora",   "whisper": "pt", "text": "O menino foi à praia com os amigos para jogar futebol."},
+  {"id": "hi-alpha",     "voice": "hf_alpha",  "whisper": "hi", "text": "मुझे आज शाम को बाजार जाकर सब्जियां खरीदनी हैं।"},
+  {"id": "ja-alpha",     "voice": "jf_alpha",  "whisper": "ja", "text": "今日はとても良い天気ですね。"},
+  {"id": "zh-xiaobei",   "voice": "zf_xiaobei","whisper": "zh", "text": "今天天气很好，我们一起去公园散步吧。"}
+]
