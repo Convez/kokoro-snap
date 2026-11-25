@@ -26,7 +26,7 @@ description: |
   The licenses of all the bundled software can be found after installing the snap at
   `/snap/kokoro/current/usr/share/doc`.
 
-icon: snap/gui/icon-256.png # TODO: placeholder copied from the nomic sibling, replace
+icon: snap/gui/icon-256.png
 website: https://documentation.ubuntu.com/inference-snaps
 source-code: https://github.com/canonical/kokoro-snap
 issues: https://github.com/canonical/inference-snaps/issues
