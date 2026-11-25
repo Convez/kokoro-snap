@@ -1,92 +1,79 @@
----
-#
-# This YAML frontmatter is read by an AI agent during snap creation and then removed from the README.
-#
+# Kokoro inference snap
 
-# Snap name. This is exposed as a command when installing the snap.
-snap-name: gemma4
-# Snap title, a friendly name for the snap, used in snap metadata and docs.
-snap-title: Gemma 4
-# URL to model card from the model publisher
-model-card: https://ai.google.dev/gemma/docs/core/model_card_4
-# The port that the inference snap will use for its API server.
-http-port: 8080
-# The port that the inference snap will use for its webui server.
-webui-http-port: 8081
-# Optimizations
-engines: cpu, nvidia-gpu
----
+Local text-to-speech with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), on the CPU,
+through an OpenAI-compatible HTTP API and a CLI. Built on the inference-snaps conventions
+(engines, models, runtimes, components, `modelctl`).
 
-> [!NOTE]
-> This README is a template that is be read and completed by an AI agent to create an inference snap.
-> 
-> Complete the [Makefile](./Makefile) and the above YAML frontmatter. Leave everything else to the AI agent.
-> Fields wrapped in `{...}` will be replaced with concrete values by the AI agent. This note and the YAML frontmatter will be deleted.
->
-> Launch a [Workshop](https://ubuntu.com/workshop) environment with everything you need to create the snap:
-> ```shell
-> workshop launch
-> workshop shell
-> opencode
-> ```
-> Choose the preferred LLM in OpenCode and prompt `start packing pipeline` to start the snap creation process.
-> The snap will be developed, built and tested automatically in the workshop environment.
-> 
-> If this is the first time doing this, refer to [Using an AI agent to create an inference snap](https://documentation.ubuntu.com/inference-snaps/tutorial/agentic-inference-snap-creation/) tutorial.
+- Snap name and command: `kokoro`
+- API: `http://127.0.0.1:18372/v1` (18373 is reserved). Not in the Canonical network-ports table on purpose.
+- Engine: `cpu` (ONNX Runtime + kokoro-onnx). amd64 tested; arm64 untested.
+- Grade: `devel`. Select the engine by hand if needed: `kokoro use-engine cpu`.
 
-# {snap-title} inference snap
-[![{snap-name}](https://snapcraft.io/{snap-name}/badge.svg)](https://snapcraft.io/{snap-name})
+## Install (local build)
 
-
-
-{model description}
-
-Use this snap to quickly install an optimized environment for local inference with {snap-title}.
-
-The snap includes the following hardware-optimized inference engines:
-
-* cpu: Optimized for x64 and ARM (armv8, armv9) CPUs
-* nvidia-gpu: CUDA-enabled GPU acceleration
-* {engine}: {description}
-
-The most suitable engine is automatically selected based on the available hardware.
-
-#### Install
 ```
-sudo snap install {snap-name}
+sudo snap install ./kokoro_*.snap ./kokoro+*.comp --dangerous
+sudo snap connect kokoro:hardware-observe   # needed for engine selection
+sudo snap restart kokoro.server
+kokoro status
 ```
 
-#### Run
+## Use
+
+CLI:
+
 ```
-{snap-name}
-```
-
-> [!TIP]
-> Some accelerators require extra [drivers](https://documentation.ubuntu.com/inference-snaps/how-to/setup/drivers/) to be usable with this snap.
-
-## Resources
-
-📚 **[Documentation](https://documentation.ubuntu.com/inference-snaps/)**, learn how to use inference snaps
-
-💬 **[Discussions](https://github.com/canonical/inference-snaps/discussions)**, ask questions and share ideas
-
-🐛 **[Issues](https://github.com/canonical/inference-snaps/issues)**, report bugs and request features
-
-## Build and install from source
-
-Clone the repo:
-```shell
-git clone https://github.com/{owner}/{repository}
-cd {repository}
+kokoro speak "Hello from Kokoro." -o out.wav
+kokoro speak "Good evening." --voice bf_emma --speed 1.1 -o out.wav
 ```
 
-Initialize the development environment:
-```shell
-make init
+HTTP:
+
+```
+curl -X POST http://127.0.0.1:18372/v1/audio/speech \
+  -H 'Content-Type: application/json' \
+  -d '{"input":"Hello from Kokoro.","voice":"af_heart"}' -o out.wav
 ```
 
-Build and install snap:
-```shell
-make build
-make install
+Request fields: `input` (required), `voice` (default `af_heart`), `speed` (0.5 to 2.0), `response_format`
+(`wav` or `pcm`, 24 kHz, 16-bit mono), `stream` (`true` for chunked audio, sent per sentence batch).
+`GET /v1/models` lists the model.
+
+Not supported: caller-supplied timings, word timestamps, mp3/opus/flac output.
+
+## Languages
+
+Phonemes come from espeak-ng through kokoro-onnx 0.6.1. The voice prefix picks the language.
+
+| Language | Voices | Status |
+|---|---|---|
+| English (US, GB) | `af_*`, `am_*`, `bf_*`, `bm_*` | Tested, good |
+| Spanish | `ef_*`, `em_*` | Tested (one phrase), good |
+| French | `ff_*` | Tested (one phrase), good |
+| Italian | `if_*`, `im_*` | Tested (one phrase), good |
+| Portuguese (BR) | `pf_*`, `pm_*` | Tested (one phrase), good |
+| Hindi | `hf_*`, `hm_*` | Tested (one phrase), acceptable (WER 0.11) |
+| **Japanese** | `jf_*`, `jm_*` | **Not supported.** Output is unintelligible. |
+| **Chinese (Mandarin)** | `zf_*`, `zm_*` | **Not supported.** Output is poor. |
+
+Japanese and Chinese need the misaki phonemizer (pyopenjtalk for Japanese, jieba and pypinyin for Chinese),
+which this snap does not include. The voices are still present in the model component, so a request with one of
+them returns audio, but do not rely on it. A separate snap for Asian-language TTS may follow.
+Tests were one phrase per language and one voice per language, so this is a smoke test, not a quality benchmark.
+
+## Build and test
+
+Needs `snapcraft` and LXD on the host. The rest comes from the Nix dev shell (`direnv allow`, see `flake.nix`).
+
 ```
+make init      # fetch pinned weights, verify sha256 (SHA256SUMS.model), build voices.npz
+make build     # snapcraft pack -> kokoro_*.snap + two .comp files
+```
+
+CI (`.github/workflows/build-test.yaml`) builds, installs, and checks status, API audio, streaming, CLI audio, and a
+Whisper round trip (WER limit 0.15). It does not publish to the Snap Store.
+
+## Licences
+
+Snap source: Apache-2.0. Model and voices: Apache-2.0. phonemizer and espeak-ng are GPL-3.0 and ship as separate
+packages in the `kokoro-onnx` component. Full table with pins in [LICENSES.md](LICENSES.md); notices in [NOTICE](NOTICE).

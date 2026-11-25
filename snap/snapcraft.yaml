@@ -12,6 +12,11 @@ description: |
 
   `sudo snap install kokoro`
 
+  **Languages:**
+
+  English, Spanish, French, Italian, Portuguese and Hindi work. Japanese and
+  Chinese voices are present but NOT supported: the output is unintelligible or poor.
+
   **Use:**
 
   `kokoro status`
@@ -28,8 +33,8 @@ description: |
 
 icon: snap/gui/icon-256.png
 website: https://documentation.ubuntu.com/inference-snaps
-source-code: https://github.com/canonical/kokoro-snap
-issues: https://github.com/canonical/inference-snaps/issues
+source-code: https://github.com/Convez/kokoro-snap
+issues: https://github.com/Convez/kokoro-snap/issues
 
 adopt-info: version
 
