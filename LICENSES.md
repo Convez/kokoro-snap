@@ -1,6 +1,6 @@
 # Licence audit
 
-Repo `LICENSE` is currently the GPL-3.0 text copied from the nomic-embed sibling. The snap source licence is still to be decided before any move under `canonical/`.
+Snap source: Apache-2.0 (`LICENSE`, same as Kokoro-82M; decided by Enrico 2026-11-25). The GPL-3.0 components below are separate packages shipped in the `kokoro-onnx` component.
 Redistribution of GPL-3.0 components is allowed. Obligations: ship the licence text, keep the source available,
 state it in the NOTICE and the snap description. espeak-ng is distributed through `espeakng-loader` as a binary
 plus data inside the `kokoro-onnx` component, loaded in-process by `phonemizer`.
@@ -23,4 +23,4 @@ plus data inside the `kokoro-onnx` component, loaded in-process by `phonemizer`.
 | dlinfo 2.0.0 | not stated in PyPI metadata | PyPI | same | UNCLEAR, check before upstreaming |
 | modelctl (inference-snaps-cli) v2.0.0-rc.2 | see upstream | https://github.com/canonical/inference-snaps | release tarball | yes (Canonical) |
 
-Open items: dlinfo licence; per-file licence of voices; decide the snap source licence (LICENSE is a copy of the sibling GPL-3.0).
+Open items: dlinfo licence; per-file licence of voices.

@@ -3,8 +3,8 @@ description: Kokoro-82M text-to-speech model (ONNX, fp32) with 54 voice packs.
 model-card-url: https://huggingface.co/hexgrad/Kokoro-82M
 quantization: FP32
 disk-size: 350M # model.onnx 325M + voices 28M; re-measure from the built .comp
-capabilities:
-  - text-to-speech
+# No capabilities: modelctl rc.2 has no TTS capability (supported: text, vision, tools,
+# thinking, decision, text-embedding, transcription, realtime-transcription).
 components:
   - model-kokoro-82m
 environment:
