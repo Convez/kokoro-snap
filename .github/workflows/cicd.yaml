@@ -6,8 +6,8 @@ on:
   push:
     branches:
       - main
-  
-  workflow_dispatch: # manual trigger 
+
+  workflow_dispatch: # manual trigger
 
 
 # Keep one CICD run active at a time so publish/test/promote happen in order
@@ -17,8 +17,7 @@ concurrency:
 
 jobs:
   cicd:
-    # TODO: Replace with this repository's <owner>/<repo> to avoid running on forks.
-    if: github.repository == 'canonical/<inference-snap-repository>' # do not run on forks
+    if: github.repository == 'canonical/kokoro-snap' # do not run on forks
     uses: canonical/inference-snaps-dev/.github/workflows/reuse-cicd.yaml@v2
     with:
       build-runner: |
@@ -27,9 +26,10 @@ jobs:
           "ubuntu-24.04-arm"
         ]
       store-track: latest
-      # TODO: Replace with the snap name.
-      snap-name: <snap-name>
+      snap-name: kokoro
       smoke-test-engine: cpu
+      # TODO: add a TTS smoke feature to inference-snaps-dev (supported today: openai_models, openai_chat_text)
+      smoke-test-features: openai_models
       smoke-test-runner: |
         [
           "ubuntu-24.04",

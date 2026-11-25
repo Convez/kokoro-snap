@@ -28,26 +28,15 @@ jobs:
           "ubuntu-24.04",
           "ubuntu-24.04-arm"
         ]
-      # TODO: Adjust the test matrix to match the target hardware/engines.
       test-jobs-matrix: |
         [
           {
             "job-queue": "maas-systemtests-amd64",
             "provision-data": "distro: noble",
-            "select-engine": "cpu",
-            "test-chat-tps": true
-          },
-          {
-            "job-queue": "anbox-nvidia-amd64",
-            "provision-data": "distro: noble",
-            "install-nvidia-driver-version": 595,
-            "select-engine": "nvidia-gpu",
-            "test-chat-tps": true,
-            "expected-tps": 9.4
+            "select-engine": "cpu"
           }
         ]
-      # TODO: Replace with the snap name.
-      snap-name: <snap-name>
+      snap-name: kokoro
       testflinger-client-id: ${{ vars.TESTFLINGER_CLIENT_ID }}
     secrets:
       store-credentials: ${{ secrets.STORE_LOGIN_PR }}

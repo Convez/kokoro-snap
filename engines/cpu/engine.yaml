@@ -5,7 +5,6 @@ description: |
   and the kokoro-onnx package.
   Works on amd64 and arm64 CPUs.
 vendor: Canonical Ltd
-grade: devel # stable only after the Definition of Done passes
 
 devices:
   anyof:

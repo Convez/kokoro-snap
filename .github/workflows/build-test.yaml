@@ -1,0 +1,109 @@
+# Build the snap + components, install them on the runner and run the Definition-of-Done checks.
+# Does NOT publish to the Snap Store (no secrets used).
+name: Build and test
+
+on:
+  push:
+    branches: [main, "ci/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          submodules: true
+
+      - name: Install tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg jq
+          pip install --user "huggingface_hub[cli]"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Init (fetch pinned weights, verify sha256)
+        run: make init
+
+      - name: Build snap
+        uses: canonical/action-build@v1
+
+      - name: Install snap and components
+        run: |
+          ls -la *.snap *.comp
+          sudo snap install --dangerous *.snap *.comp
+          # Same order as dev/install.sh: the service cannot score engines before
+          # hardware-observe is connected, so stop it, connect, then start.
+          sudo snap stop kokoro
+          sudo snap connect kokoro:home
+          sudo snap connect kokoro:hardware-observe
+          sudo snap start kokoro
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8372/v1/models && break; sleep 2; done
+
+      - name: kokoro status
+        run: |
+          kokoro status | tee status.txt
+          grep -q 'engine: cpu' status.txt
+          grep -q 'server: active' status.txt
+
+      - name: API synthesis + ffprobe
+        run: |
+          curl -sf -X POST http://127.0.0.1:8372/v1/audio/speech \
+            -H 'Content-Type: application/json' \
+            -d '{"model":"kokoro-82m","input":"The quick brown fox jumps over the lazy dog.","voice":"af_heart","response_format":"wav"}' \
+            -o api.wav
+          ffprobe -v error -show_entries stream=codec_name,sample_rate,channels:format=format_name,duration -of default=nw=1 api.wav
+          ffprobe -v error -show_entries format=format_name -of csv=p=0 api.wav | grep -q wav
+
+      - name: Streaming (chunked) synthesis
+        run: |
+          curl -sf -N -X POST http://127.0.0.1:8372/v1/audio/speech \
+            -H 'Content-Type: application/json' \
+            -d '{"input":"First sentence here. And a second one follows it.","stream":true}' -o stream.wav
+          ffprobe -v error -show_entries format=duration -of default=nw=1 stream.wav
+
+      - name: CLI synthesis
+        run: |
+          kokoro speak "The quick brown fox jumps over the lazy dog." -o cli.wav
+          ffprobe -v error -show_entries format=duration -of default=nw=1 cli.wav
+
+      - name: Whisper round trip (WER <= 0.15)
+        run: |
+          pip install --user uv
+          out=$(uv run --no-project --python 3.12 --with faster-whisper --with soundfile python tools/wer-roundtrip.py api.wav cli.wav)
+          echo "$out"
+          echo "$out" | awk -F'WER=' '{ if ($2+0 > 0.15) bad=1 } END { exit bad }'
+
+      - name: Debug on failure
+        if: failure()
+        run: |
+          snap connections kokoro || true
+          sudo snap logs -n 100 kokoro.server || true
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kokoro-audio-and-snap-info
+          path: |
+            *.wav
+            status.txt
+          if-no-files-found: ignore
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: true
+      - name: yamllint + shellcheck
+        run: |
+          sudo apt-get update && sudo apt-get install -y shellcheck yamllint
+          yamllint -d '{extends: relaxed, rules: {line-length: disable}}' engines models runtimes .github
+          shellcheck engines/cpu/server scripts/*.sh snap/hooks/install snap/hooks/post-refresh

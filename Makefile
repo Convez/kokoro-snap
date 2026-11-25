@@ -72,4 +72,4 @@ download-model-kokoro-82m:
 	cd $(KOKORO_DL) && sha256sum --check --quiet ../../SHA256SUMS.model
 	mkdir -p $(KOKORO_COMP)
 	cp $(KOKORO_DL)/onnx/model.onnx $(KOKORO_COMP)/model.onnx
-	uv run --no-project --with numpy python tools/pack-voices.py $(KOKORO_DL)/voices $(KOKORO_COMP)/voices.npz
+	python3 tools/pack-voices.py $(KOKORO_DL)/voices $(KOKORO_COMP)/voices.npz
