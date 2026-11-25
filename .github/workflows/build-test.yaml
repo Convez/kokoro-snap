@@ -106,4 +106,4 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y shellcheck yamllint
           yamllint -d '{extends: relaxed, rules: {line-length: disable}}' engines models runtimes .github
-          shellcheck engines/cpu/server scripts/*.sh snap/hooks/post-refresh
+          shellcheck engines/cpu/server scripts/*.sh snap/hooks/install snap/hooks/post-refresh
