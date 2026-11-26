@@ -25,6 +25,7 @@ CLI:
 ```
 kokoro speak "Hello from Kokoro." -o out.wav
 kokoro speak "Good evening." --voice bf_emma --speed 1.1 -o out.wav
+kokoro speak "Good evening." -v bf_emma -s 1.1 -o out.wav   # short flags
 ```
 
 HTTP:
@@ -36,7 +37,7 @@ curl -X POST http://127.0.0.1:18372/v1/audio/speech \
 ```
 
 List languages: `kokoro languages` (`--all` includes unsupported ones, `--json` for raw output), or `GET /v1/languages`.
-List voices: `kokoro voices` (add `--language french`, `--all` to include unsupported ja/zh, or `--json`), or `GET /v1/voices`.
+List voices: `kokoro voices` (add `-l french` / `--language french`, `-a` / `--all` to include unsupported ja/zh, or `--json`), or `GET /v1/voices`.
 
 Request fields: `input` (required), `voice` (default `af_heart`), `speed` (0.5 to 2.0), `response_format`
 (`wav` or `pcm`, 24 kHz, 16-bit mono), `stream` (`true` for chunked audio, one chunk per sentence, so the first audio arrives after the first sentence is synthesized).
