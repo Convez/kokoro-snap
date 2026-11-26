@@ -35,6 +35,7 @@ curl -X POST http://127.0.0.1:18372/v1/audio/speech \
   -d '{"input":"Hello from Kokoro.","voice":"af_heart"}' -o out.wav
 ```
 
+List languages: `kokoro languages` (`--all` includes unsupported ones, `--json` for raw output), or `GET /v1/languages`.
 List voices: `kokoro voices` (add `--language french`, `--all` to include unsupported ja/zh, or `--json`), or `GET /v1/voices`.
 
 Request fields: `input` (required), `voice` (default `af_heart`), `speed` (0.5 to 2.0), `response_format`

@@ -4,6 +4,7 @@
 POST /v1/audio/speech  {model, input, voice, response_format, speed, stream}
 GET  /v1/models
 GET  /v1/voices
+GET  /v1/languages
 GET  /health
 """
 import argparse
@@ -23,6 +24,9 @@ FORMATS = {"wav": "audio/wav", "pcm": "audio/L16;rate=24000"}
 LANG_NAMES = {"a": "English (US)", "b": "English (GB)", "e": "Spanish", "f": "French", "h": "Hindi", "i": "Italian",
               "j": "Japanese", "p": "Portuguese (BR)", "z": "Chinese (Mandarin)"}
 UNSUPPORTED = {"j", "z"}  # see README: needs misaki, not shipped
+# Status comes from the 2026-11-25 smoke tests (one phrase per language), see README.
+LANG_STATUS = {"a": "good", "b": "good", "e": "good", "f": "good", "h": "acceptable", "i": "good", "p": "good",
+               "j": "unsupported", "z": "unsupported"}
 LANGS = {"a": "en-us", "b": "en-gb", "e": "es", "f": "fr-fr", "h": "hi", "i": "it", "j": "ja", "p": "pt-br", "z": "cmn"}
 
 
@@ -78,6 +82,14 @@ def make_handler(app):
         def do_GET(self):
             if self.path in ("/health", "/v1/health"):
                 return self._json(200, {"status": "ok"})
+            if self.path == "/v1/languages":
+                langs = []
+                for pre in sorted({v[0] for v in app.voices}):
+                    vs = [v for v in app.voices if v[0] == pre]
+                    langs.append({"id": LANGS.get(pre, pre), "name": LANG_NAMES.get(pre, "unknown"), "voice_prefix": pre,
+                                  "status": LANG_STATUS.get(pre, "untested"), "supported": pre not in UNSUPPORTED,
+                                  "voice_count": len(vs), "voices": vs})
+                return self._json(200, {"object": "list", "data": langs})
             if self.path == "/v1/voices":
                 data = [{"id": v, "language": LANG_NAMES.get(v[0], "unknown"),
                          "gender": {"f": "female", "m": "male"}.get(v[1:2], "unknown"),
