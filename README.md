@@ -91,6 +91,33 @@ make build     # snapcraft pack -> kokoro_*.snap + two .comp files
 CI (`.github/workflows/build-test.yaml`) builds, installs, and checks status, API audio, streaming, CLI audio, and a
 Whisper round trip (WER limit 0.15). It does not publish to the Snap Store.
 
+## Releasing
+
+`.github/workflows/release.yaml` ("Release", manual) builds the snap and both components, installs them on the
+runner, runs the same checks as CI (status, API, streaming, CLI, voices, languages, Whisper WER <= 0.15) and only then
+uploads to the Snap Store with `snapcraft upload --component ... --release=<channel>`.
+
+One-time setup (by the snap owner):
+
+1. Register the name: `snapcraft register kokoro`.
+2. Export limited credentials and store them as the repo secret `SNAPCRAFT_STORE_CREDENTIALS`:
+
+   ```
+   snapcraft export-login --snaps kokoro --channels edge,beta \
+     --acls package_access,package_push,package_update,package_release \
+     --expires "$(date -u -d '+1 year' +%Y-%m-%dT%H:%M:%SZ)" creds.txt
+   gh secret set SNAPCRAFT_STORE_CREDENTIALS --repo <owner>/kokoro-snap < creds.txt && shred -u creds.txt
+   ```
+
+   Add `candidate,stable` to `--channels` once the grade is `stable`. Never commit `creds.txt`.
+
+Run it: Actions > Release > Run workflow, pick a channel. Tick **dry-run** to build and test without uploading
+(no secret needed; the artifacts are kept for 3 days).
+
+`grade` is `devel` in `snap/snapcraft.yaml`, so the store only accepts `edge` and `beta`. The workflow refuses
+`candidate`/`stable` until you change the grade in a reviewed commit. It does not edit the grade or the version
+itself. The version comes from `snap/snapcraft.yaml` (modelctl version plus the git hash).
+
 ## Licences
 
 Snap source: Apache-2.0. Model and voices: Apache-2.0. phonemizer and espeak-ng are GPL-3.0 and ship as separate

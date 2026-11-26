@@ -1,0 +1,177 @@
+# Manual release: build the snap and its components, run the Definition-of-Done checks on the
+# built artifacts, then upload to the Snap Store and release to the chosen channel.
+#
+# Needs the repo secret SNAPCRAFT_STORE_CREDENTIALS (see "Releasing" in README.md).
+# Use dry-run to build and test without uploading (no secret needed).
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Snap Store channel to release to
+        required: true
+        type: choice
+        default: edge
+        options:
+          - edge
+          - beta
+          - candidate
+          - stable
+      dry-run:
+        description: Build and test only, do not upload
+        required: true
+        type: boolean
+        default: false
+
+# One release at a time
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  SNAP_NAME: kokoro
+
+jobs:
+  release:
+    name: Build, test and release (${{ inputs.channel }}${{ inputs.dry-run && ', dry run' || '' }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          submodules: true
+
+      - name: Check channel against grade
+        run: |
+          # The store rejects candidate/stable for a snap whose grade is devel.
+          # Do not flip the grade here: promote it in snap/snapcraft.yaml once the DoD holds.
+          grade="$(awk '/^grade:/ {print $2}' snap/snapcraft.yaml)"
+          echo "grade in snap/snapcraft.yaml: $grade, channel: ${{ inputs.channel }}"
+          case "${{ inputs.channel }}" in
+            candidate|stable)
+              if [ "$grade" != "stable" ]; then
+                echo "::error::grade is '$grade'; releasing to ${{ inputs.channel }} needs 'grade: stable'. Use edge or beta, or change the grade in a reviewed commit."
+                exit 1
+              fi ;;
+          esac
+
+      - name: Check store credentials
+        if: ${{ !inputs.dry-run }}
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        run: |
+          if [ -z "$SNAPCRAFT_STORE_CREDENTIALS" ]; then
+            echo "::error::Secret SNAPCRAFT_STORE_CREDENTIALS is not set. See 'Releasing' in README.md, or run with dry-run."
+            exit 1
+          fi
+          sudo snap install snapcraft --classic
+          snapcraft whoami
+
+      - name: Install tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg jq
+          pip install --user "huggingface_hub[cli]" uv
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Init (fetch pinned weights, verify sha256)
+        run: make init
+
+      - name: Build snap
+        uses: canonical/action-build@v1
+
+      - name: List artifacts
+        run: ls -la ./*.snap ./*.comp
+
+      - name: Install snap and components
+        run: |
+          sudo snap install --dangerous ./*.snap ./*.comp
+          # Same order as dev/install.sh: connect before the service scores engines.
+          sudo snap stop "$SNAP_NAME"
+          sudo snap connect "$SNAP_NAME:home"
+          sudo snap connect "$SNAP_NAME:hardware-observe"
+          sudo snap start "$SNAP_NAME"
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:18372/v1/models && break; sleep 2; done
+
+      - name: Check status
+        run: |
+          kokoro status | tee status.txt
+          grep -q 'engine: cpu' status.txt
+          grep -q 'server: active' status.txt
+
+      - name: Check API, streaming and CLI audio
+        run: |
+          curl -sf -X POST http://127.0.0.1:18372/v1/audio/speech \
+            -H 'Content-Type: application/json' \
+            -d '{"model":"kokoro-82m","input":"The quick brown fox jumps over the lazy dog.","voice":"af_heart"}' \
+            -o api.wav
+          kokoro speak "The quick brown fox jumps over the lazy dog." -o cli.wav
+          kokoro speak "First sentence here. And a second one follows it." --stream > stream.wav
+          for f in api.wav cli.wav stream.wav; do
+            echo "$f: $(ffprobe -v error -show_entries stream=codec_name,sample_rate,channels:format=duration -of csv=p=0 "$f" | tr '\n' ' ')"
+            ffprobe -v error -show_entries format=format_name -of csv=p=0 "$f" | grep -q wav
+          done
+          kokoro voices | head -3
+          kokoro languages | head -3
+
+      - name: Whisper round trip (WER <= 0.15)
+        run: |
+          out=$(uv run --no-project --python 3.12 --with faster-whisper --with soundfile python tools/wer-roundtrip.py api.wav cli.wav)
+          echo "$out"
+          echo "$out" | awk -F'WER=' '{ if ($2+0 > 0.15) bad=1 } END { exit bad }'
+
+      - name: Debug on failure
+        if: failure()
+        run: |
+          snap connections "$SNAP_NAME" || true
+          sudo snap logs -n 100 "$SNAP_NAME.server" || true
+
+      - name: Upload to Snap Store
+        if: ${{ !inputs.dry-run }}
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        run: |
+          channel="${{ inputs.channel }}"
+          snap_file="$(ls ./*.snap)"
+          [ "$(echo "$snap_file" | wc -l)" -eq 1 ] || { echo "::error::expected exactly one .snap file"; exit 1; }
+          component_args=()
+          max_comp_size=$((5 * 1024 * 1024 * 1024)) # 5G store limit
+          for comp_file in ./*.comp; do
+            [ -f "$comp_file" ] || continue
+            base="$(basename "$comp_file")"
+            # <snap>+<component>[_<version>].comp
+            comp_name="$(echo "$base" | cut -d'+' -f2 | cut -d'.' -f1 | cut -d'_' -f1)"
+            if [ "$(stat -c%s "$comp_file")" -gt "$max_comp_size" ]; then
+              echo "::error::component $comp_name exceeds the 5G limit"; exit 1
+            fi
+            component_args+=(--component "$comp_name=$comp_file")
+          done
+          echo "Uploading $snap_file with ${#component_args[@]} component args to $channel"
+          snapcraft upload "$snap_file" "${component_args[@]}" --release="$channel"
+
+      - name: Keep artifacts of a dry run
+        if: ${{ inputs.dry-run }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: kokoro-dry-run-artifacts
+          path: |
+            *.snap
+            *.comp
+          retention-days: 3
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Release"
+            echo "- **Channel:** ${{ inputs.channel }}"
+            echo "- **Dry run:** ${{ inputs.dry-run }}"
+            echo "- **Commit:** $(git rev-parse --short HEAD)"
+            echo "- **Artifacts:** $(ls ./*.snap ./*.comp 2>/dev/null | tr '\n' ' ')"
+          } >> "$GITHUB_STEP_SUMMARY"
