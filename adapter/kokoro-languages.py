@@ -2,10 +2,18 @@
 """kokoro languages: list the languages offered by the local Kokoro service."""
 import argparse, json, sys, urllib.error, urllib.request
 
-p = argparse.ArgumentParser(prog="kokoro languages", description="List languages")
+p = argparse.ArgumentParser(
+    prog="kokoro languages",
+    description="List the languages offered by the local Kokoro service, with a quality status and voice count. "
+                "Unsupported languages (Japanese, Chinese) are hidden unless --all is given.",
+    epilog="""examples:
+  kokoro languages
+  kokoro languages --all
+  kokoro languages --json""",
+    formatter_class=argparse.RawDescriptionHelpFormatter)
 p.add_argument("--json", action="store_true", help="print the raw API response")
 p.add_argument("--all", action="store_true", help="include unsupported languages (Japanese, Chinese)")
-p.add_argument("--url", required=True)
+p.add_argument("--url", required=True, help=argparse.SUPPRESS)
 a = p.parse_args()
 try:
     with urllib.request.urlopen(a.url.rstrip("/") + "/languages", timeout=30) as r:
