@@ -7,3 +7,10 @@ components/*/
 downloads/
 __pycache__/
 *.pyc
+
+# test audio output
+*.wav
+*.pcm
+*.mp3
+*.ogg
+*.flac
