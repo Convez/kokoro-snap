@@ -35,9 +35,23 @@ curl -X POST http://127.0.0.1:18372/v1/audio/speech \
   -d '{"input":"Hello from Kokoro.","voice":"af_heart"}' -o out.wav
 ```
 
+List languages: `kokoro languages` (`--all` includes unsupported ones, `--json` for raw output), or `GET /v1/languages`.
+List voices: `kokoro voices` (add `--language french`, `--all` to include unsupported ja/zh, or `--json`), or `GET /v1/voices`.
+
 Request fields: `input` (required), `voice` (default `af_heart`), `speed` (0.5 to 2.0), `response_format`
-(`wav` or `pcm`, 24 kHz, 16-bit mono), `stream` (`true` for chunked audio, sent per sentence batch).
+(`wav` or `pcm`, 24 kHz, 16-bit mono), `stream` (`true` for chunked audio, one chunk per sentence, so the first audio arrives after the first sentence is synthesized).
 `GET /v1/models` lists the model.
+
+Play a stream as it arrives (raw PCM, no header, so any player copes):
+
+```
+curl -sN -X POST http://127.0.0.1:18372/v1/audio/speech -H 'Content-Type: application/json' \
+  -d '{"input":"One sentence. Another one. A third.","stream":true,"response_format":"pcm"}' \
+  | ffplay -nodisp -autoexit -f s16le -ar 24000 -ch_layout mono -
+```
+
+(`aplay -q -t raw -f S16_LE -r 24000 -c 1` and `paplay --raw --rate=24000 --channels=1 --format=s16le` also work.
+Newer ffplay rejects `-ac 1`; use `-ch_layout mono`.)
 
 Not supported: caller-supplied timings, word timestamps, mp3/opus/flac output.
 

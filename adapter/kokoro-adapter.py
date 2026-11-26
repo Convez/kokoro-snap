@@ -3,12 +3,15 @@
 
 POST /v1/audio/speech  {model, input, voice, response_format, speed, stream}
 GET  /v1/models
+GET  /v1/voices
+GET  /v1/languages
 GET  /health
 """
 import argparse
 import asyncio
 import io
 import json
+import re
 import struct
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,7 +21,27 @@ from kokoro_onnx import Kokoro
 
 SR = 24000
 FORMATS = {"wav": "audio/wav", "pcm": "audio/L16;rate=24000"}
+LANG_NAMES = {"a": "English (US)", "b": "English (GB)", "e": "Spanish", "f": "French", "h": "Hindi", "i": "Italian",
+              "j": "Japanese", "p": "Portuguese (BR)", "z": "Chinese (Mandarin)"}
+UNSUPPORTED = {"j", "z"}  # see README: needs misaki, not shipped
+# Status comes from the 2026-11-25 smoke tests (one phrase per language), see README.
+LANG_STATUS = {"a": "good", "b": "good", "e": "good", "f": "good", "h": "acceptable", "i": "good", "p": "good",
+               "j": "unsupported", "z": "unsupported"}
 LANGS = {"a": "en-us", "b": "en-gb", "e": "es", "f": "fr-fr", "h": "hi", "i": "it", "j": "ja", "p": "pt-br", "z": "cmn"}
+
+
+def split_sentences(text, max_chars=300):
+    """Split on sentence end marks (latin and CJK) so streaming can start after the first sentence."""
+    parts = [p.strip() for p in re.split(r"(?<=[.!?\u3002\uff01\uff1f\u2026])\s+|\n+", text) if p.strip()]
+    out = []
+    for p in parts:  # re-split very long sentences on commas/semicolons
+        while len(p) > max_chars:
+            cut = max(p.rfind(c, 0, max_chars) for c in ",;:")
+            cut = cut if cut > 0 else max_chars
+            out.append(p[:cut + 1].strip()); p = p[cut + 1:].strip()
+        if p:
+            out.append(p)
+    return out
 
 
 def pcm16(a):
@@ -59,6 +82,20 @@ def make_handler(app):
         def do_GET(self):
             if self.path in ("/health", "/v1/health"):
                 return self._json(200, {"status": "ok"})
+            if self.path == "/v1/languages":
+                langs = []
+                for pre in sorted({v[0] for v in app.voices}):
+                    vs = [v for v in app.voices if v[0] == pre]
+                    langs.append({"id": LANGS.get(pre, pre), "name": LANG_NAMES.get(pre, "unknown"), "voice_prefix": pre,
+                                  "status": LANG_STATUS.get(pre, "untested"), "supported": pre not in UNSUPPORTED,
+                                  "voice_count": len(vs), "voices": vs})
+                return self._json(200, {"object": "list", "data": langs})
+            if self.path == "/v1/voices":
+                data = [{"id": v, "language": LANG_NAMES.get(v[0], "unknown"),
+                         "gender": {"f": "female", "m": "male"}.get(v[1:2], "unknown"),
+                         "supported": v[0] not in UNSUPPORTED, "default": v == app.default_voice}
+                        for v in app.voices]
+                return self._json(200, {"object": "list", "data": data})
             if self.path == "/v1/models":
                 return self._json(200, {"object": "list", "data": [
                     {"id": app.name, "object": "model", "owned_by": "hexgrad"}]})
@@ -117,13 +154,21 @@ def make_handler(app):
                     self.wfile.write(b"%x\r\n" % len(b) + b + b"\r\n")
                     self.wfile.flush()
 
-            async def run():
+            def run():
                 if fmt == "wav":
                     chunk(wav_header())  # unknown length -> max size, players cope
-                async for a, _ in app.k.create_stream(text, voice=voice, speed=speed, lang=lang):
+                pause = np.zeros(int(SR * 0.25), dtype=np.float32)
+                sentences = split_sentences(text)
+                for i, sent in enumerate(sentences):
+                    try:
+                        a, _ = app.k.create(sent, voice=voice, speed=speed, lang=lang)
+                    except ValueError:
+                        continue  # nothing to say in this fragment (punctuation only)
                     chunk(pcm16(a))
+                    if i < len(sentences) - 1:
+                        chunk(pcm16(pause))
             try:
-                asyncio.run(run())
+                run()
             except (BrokenPipeError, ConnectionResetError):
                 return
             self.wfile.write(b"0\r\n\r\n")

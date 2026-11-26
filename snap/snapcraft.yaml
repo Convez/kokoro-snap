@@ -138,6 +138,8 @@ parts:
     organize:
       "kokoro-adapter.py": bin/kokoro-adapter.py
       "kokoro-speak.py": bin/kokoro-speak.py
+      "kokoro-voices.py": bin/kokoro-voices.py
+      "kokoro-languages.py": bin/kokoro-languages.py
 
   local-component-files:
     plugin: cmake
