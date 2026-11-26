@@ -26,6 +26,7 @@ CLI:
 kokoro speak "Hello from Kokoro." -o out.wav
 kokoro speak "Good evening." --voice bf_emma --speed 1.1 -o out.wav
 kokoro speak "Good evening." -v bf_emma -s 1.1 -o out.wav   # short flags
+kokoro speak "First sentence. Second one. A third." --stream | ffplay -nodisp -autoexit -loglevel error -i -
 ```
 
 HTTP:
@@ -35,6 +36,8 @@ curl -X POST http://127.0.0.1:18372/v1/audio/speech \
   -H 'Content-Type: application/json' \
   -d '{"input":"Hello from Kokoro.","voice":"af_heart"}' -o out.wav
 ```
+
+`kokoro speak` needs exactly one of `-o FILE` (write a WAV file) or `--stream` (WAV to stdout, one chunk per sentence, for piping into a player; it refuses to write to a terminal).
 
 List languages: `kokoro languages` (`--all` includes unsupported ones, `--json` for raw output), or `GET /v1/languages`.
 List voices: `kokoro voices` (add `-l french` / `--language french`, `-a` / `--all` to include unsupported ja/zh, or `--json`), or `GET /v1/voices`.
