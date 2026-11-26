@@ -8,6 +8,7 @@ p = argparse.ArgumentParser(
     epilog="""examples:
   kokoro speak "Hello from Kokoro." -o out.wav
   kokoro speak "Good evening." --voice bf_emma --speed 1.1 -o out.wav
+  kokoro speak "Good evening." -v bf_emma -s 1.1 -o out.wav
   echo "Text from stdin." | kokoro speak -o out.wav
 
 The voice prefix selects the language (see 'kokoro languages' and 'kokoro voices').
@@ -15,8 +16,8 @@ The default voice is set with: kokoro set default-voice=<voice> --assume-yes""",
     formatter_class=argparse.RawDescriptionHelpFormatter)
 p.add_argument("text", nargs="?", help="text to speak (default: read stdin)")
 p.add_argument("-o", "--output", required=True, help="output file (.wav)")
-p.add_argument("--voice", default=None, help="voice name, e.g. af_heart (default: the configured default-voice)")
-p.add_argument("--speed", type=float, default=1.0, help="0.5 to 2.0 (default 1.0)")
+p.add_argument("-v", "--voice", default=None, help="voice name, e.g. af_heart (default: the configured default-voice)")
+p.add_argument("-s", "--speed", type=float, default=1.0, help="0.5 to 2.0 (default 1.0)")
 p.add_argument("--url", required=True, help=argparse.SUPPRESS)
 a = p.parse_args()
 text = a.text if a.text is not None else sys.stdin.read()
