@@ -2,11 +2,19 @@
 """kokoro voices: list the voices offered by the local Kokoro service."""
 import argparse, json, sys, urllib.error, urllib.request
 
-p = argparse.ArgumentParser(prog="kokoro voices", description="List available voices")
+p = argparse.ArgumentParser(
+    prog="kokoro voices",
+    description="List the voices offered by the local Kokoro service. The first letter of a voice name is its language, "
+                "the second its gender (f/m). Unsupported voices (Japanese, Chinese) are hidden unless --all is given.",
+    epilog="""examples:
+  kokoro voices
+  kokoro voices --language french
+  kokoro voices --all --json""",
+    formatter_class=argparse.RawDescriptionHelpFormatter)
 p.add_argument("--json", action="store_true", help="print the raw API response")
 p.add_argument("--language", help="filter by language substring, e.g. english, french")
 p.add_argument("--all", action="store_true", help="include unsupported voices (Japanese, Chinese)")
-p.add_argument("--url", required=True)
+p.add_argument("--url", required=True, help=argparse.SUPPRESS)
 a = p.parse_args()
 try:
     with urllib.request.urlopen(a.url.rstrip("/") + "/voices", timeout=30) as r:
