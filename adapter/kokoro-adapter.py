@@ -3,6 +3,7 @@
 
 POST /v1/audio/speech  {model, input, voice, response_format, speed, stream}
 GET  /v1/models
+GET  /v1/voices
 GET  /health
 """
 import argparse
@@ -18,6 +19,9 @@ from kokoro_onnx import Kokoro
 
 SR = 24000
 FORMATS = {"wav": "audio/wav", "pcm": "audio/L16;rate=24000"}
+LANG_NAMES = {"a": "English (US)", "b": "English (GB)", "e": "Spanish", "f": "French", "h": "Hindi", "i": "Italian",
+              "j": "Japanese", "p": "Portuguese (BR)", "z": "Chinese (Mandarin)"}
+UNSUPPORTED = {"j", "z"}  # see README: needs misaki, not shipped
 LANGS = {"a": "en-us", "b": "en-gb", "e": "es", "f": "fr-fr", "h": "hi", "i": "it", "j": "ja", "p": "pt-br", "z": "cmn"}
 
 
@@ -59,6 +63,12 @@ def make_handler(app):
         def do_GET(self):
             if self.path in ("/health", "/v1/health"):
                 return self._json(200, {"status": "ok"})
+            if self.path == "/v1/voices":
+                data = [{"id": v, "language": LANG_NAMES.get(v[0], "unknown"),
+                         "gender": {"f": "female", "m": "male"}.get(v[1:2], "unknown"),
+                         "supported": v[0] not in UNSUPPORTED, "default": v == app.default_voice}
+                        for v in app.voices]
+                return self._json(200, {"object": "list", "data": data})
             if self.path == "/v1/models":
                 return self._json(200, {"object": "list", "data": [
                     {"id": app.name, "object": "model", "owned_by": "hexgrad"}]})

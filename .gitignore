@@ -5,3 +5,5 @@ result
 components/*/
 !components/*/component.yaml
 downloads/
+__pycache__/
+*.pyc
