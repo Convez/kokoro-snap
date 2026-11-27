@@ -169,6 +169,38 @@ s, head, rest = ws_connect("/v1/audio/speech/ws?voice=nope"); check("ws bad voic
 c = http.client.HTTPConnection(host, port, timeout=10); c.request("GET", "/v1/audio/speech/ws"); r = c.getresponse(); r.read()
 check("plain GET to ws path -> 400", r.status == 400, f"http={r.status}")
 
+# 3b. OpenAI stream_format "sse"
+def sse(body_obj):
+    c = http.client.HTTPConnection(host, port, timeout=60)
+    c.request("POST", "/v1/audio/speech", body=json.dumps(body_obj), headers={"Content-Type": "application/json"})
+    r = c.getresponse(); t = time.time(); first = None; raw = b""
+    while True:
+        d = r.read1(65536)
+        if not d: break
+        first = first or time.time() - t; raw += d
+    return r, raw, first
+
+
+r, raw, first = sse({"model": "kokoro-82m", "input": "First sentence here. Second sentence follows. A third.", "voice": "af_heart",
+                     "response_format": "pcm", "stream_format": "sse"})
+evs = [json.loads(l[6:]) for l in raw.decode().split("\n\n") if l.startswith("data: ")]
+aud = b"".join(base64.b64decode(e["audio"]) for e in evs if e["type"] == "speech.audio.delta")
+check("sse: content-type text/event-stream", r.status == 200 and r.getheader("Content-Type") == "text/event-stream", r.getheader("Content-Type"))
+check("sse: delta events then one done event", len(evs) >= 3 and evs[-1]["type"] == "speech.audio.done" and
+      all(e["type"] == "speech.audio.delta" for e in evs[:-1]), str([e["type"] for e in evs]))
+check("sse: done event has required usage ints", set(evs[-1]["usage"]) == {"input_tokens", "output_tokens", "total_tokens"} and
+      all(isinstance(v, int) for v in evs[-1]["usage"].values()), str(evs[-1]["usage"]))
+check("sse: decoded audio", pcm_secs(aud) > 2.0, f"{pcm_secs(aud):.2f}s")
+r, raw, _ = sse({"input": "Hello there. Again.", "voice": "af_heart", "response_format": "wav", "stream_format": "sse"})
+evs = [json.loads(l[6:]) for l in raw.decode().split("\n\n") if l.startswith("data: ")]
+aud = b"".join(base64.b64decode(e["audio"]) for e in evs if e["type"] == "speech.audio.delta")
+check("sse: wav format starts with RIFF header", aud[:4] == b"RIFF" and aud[8:12] == b"WAVE")
+r, raw, _ = sse({"input": "x", "stream_format": "bogus"}); check("bad stream_format -> 400", r.status == 400, f"http={r.status}")
+r, raw, _ = sse({"input": "Hello there.", "voice": {"id": "bf_emma"}, "response_format": "pcm", "stream_format": "audio"})
+check("voice object {\"id\": ...} accepted, stream_format audio streams", r.status == 200 and len(raw) > 10000, f"{len(raw)} bytes")
+r, raw, _ = sse({"input": "Hello there.", "voice": {"id": "nope"}}); check("voice object with unknown id -> 400", r.status == 400)
+r, raw, _ = sse({"input": "Hello there.", "voice": 5}); check("non-string voice -> 400", r.status == 400)
+
 # 4. regressions
 c = http.client.HTTPConnection(host, port, timeout=60); c.request("POST", "/v1/audio/speech", body=json.dumps({"input": "Plain request."}), headers={"Content-Type": "application/json"})
 r = c.getresponse(); b = r.read(); check("regression: normal JSON request -> wav", r.status == 200 and b[:4] == b"RIFF", f"{len(b)} bytes")

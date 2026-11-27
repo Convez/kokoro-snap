@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Minimal OpenAI-compatible TTS adapter for Kokoro-82M (kokoro-onnx).
 
-POST /v1/audio/speech         {model, input, voice, response_format, speed, stream}  (body may be Content-Length or chunked)
+POST /v1/audio/speech         {model, input, voice, response_format, speed, stream_format: "audio"|"sse"}  (OpenAI shape)
+                              Kokoro extension: "stream": true (same as stream_format "audio"). Body may be chunked.
 POST /v1/audio/speech/stream  text/plain body streamed in (chunked); ?voice=&speed=&response_format=; audio streams out
 GET  /v1/audio/speech/ws      WebSocket: JSON text messages in, binary pcm frames out
 GET  /v1/models
@@ -86,8 +87,10 @@ class SentenceBuffer:
 
 def resolve_opts(app, voice, speed, fmt, lang, formats=FORMATS):
     """Validate request options. Returns (opts, None) or (None, error message)."""
+    if isinstance(voice, dict):  # OpenAI custom voice reference: {"id": "..."}
+        voice = voice.get("id")
     voice = voice or app.default_voice
-    if voice not in app.voices:
+    if not isinstance(voice, str) or voice not in app.voices:
         return None, f"unknown voice '{voice}'"
     if fmt not in formats:
         return None, f"unsupported response_format '{fmt}', use one of {sorted(formats)}"
@@ -299,8 +302,11 @@ def make_handler(app):
                                      req.get("lang"))
             if err:
                 return self._err(400, err)
-            if req.get("stream") or req.get("stream_format") == "audio":
-                return self._stream(text, opts)
+            sf = req.get("stream_format")
+            if sf not in (None, "audio", "sse"):
+                return self._err(400, "stream_format must be 'audio' or 'sse'")
+            if sf == "sse" or req.get("stream") or sf == "audio":
+                return self._stream(text, opts, sse=(sf == "sse"))
             try:
                 audio, _ = app.k.create(text, voice=opts["voice"], speed=opts["speed"], lang=opts["lang"])
             except ValueError as e:
@@ -322,16 +328,37 @@ def make_handler(app):
             if fmt == "wav":
                 self._wchunk(wav_header())  # unknown length -> max size, players cope
 
-        def _stream(self, text, opts):
+        def _stream(self, text, opts, sse=False):
             # Chunked response: one HTTP chunk per synthesized sentence.
+            # sse=True follows OpenAI's stream_format "sse": text/event-stream with speech.audio.delta
+            # events (base64 audio in response_format) and a final speech.audio.done event.
             try:
                 app.k._prepare(text, opts["voice"], opts["speed"], opts["lang"], False, 0.25, 0.1)  # validate first
             except ValueError as e:
                 return self._err(400, str(e))
-            self._stream_headers(opts["fmt"])
+            if not sse:
+                self._stream_headers(opts["fmt"])
+            else:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Transfer-Encoding", "chunked")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+
+            def event(obj):
+                self._wchunk(b"data: " + json.dumps(obj).encode() + b"\n\n")
             try:
+                if sse and opts["fmt"] == "wav":
+                    event({"type": "speech.audio.delta", "audio": base64.b64encode(wav_header()).decode()})
                 for b in Synth(app, opts).run(split_sentences(text)):
-                    self._wchunk(b)
+                    if sse:
+                        event({"type": "speech.audio.delta", "audio": base64.b64encode(b).decode()})
+                    else:
+                        self._wchunk(b)
+                if sse:
+                    # Kokoro does not meter tokens; the usage fields are required by the OpenAI schema.
+                    n = len(text.split())
+                    event({"type": "speech.audio.done", "usage": {"input_tokens": n, "output_tokens": 0, "total_tokens": n}})
             except (BrokenPipeError, ConnectionResetError):
                 return
             self.wfile.write(b"0\r\n\r\n")
