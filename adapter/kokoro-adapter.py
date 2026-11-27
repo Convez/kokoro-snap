@@ -2,7 +2,7 @@
 """Minimal OpenAI-compatible TTS adapter for Kokoro-82M (kokoro-onnx).
 
 POST /v1/audio/speech         {model, input, voice, response_format, speed, stream_format: "audio"|"sse"}  (OpenAI shape)
-                              Kokoro extension: "stream": true (same as stream_format "audio"). Body may be chunked.
+                              Body may be Content-Length or chunked (Kokoro extension).
 POST /v1/audio/speech/stream  text/plain body streamed in (chunked); ?voice=&speed=&response_format=; audio streams out
 GET  /v1/audio/speech/ws      WebSocket: JSON text messages in, binary pcm frames out
 GET  /v1/models
@@ -305,7 +305,7 @@ def make_handler(app):
             sf = req.get("stream_format")
             if sf not in (None, "audio", "sse"):
                 return self._err(400, "stream_format must be 'audio' or 'sse'")
-            if sf == "sse" or req.get("stream") or sf == "audio":
+            if sf in ("sse", "audio"):
                 return self._stream(text, opts, sse=(sf == "sse"))
             try:
                 audio, _ = app.k.create(text, voice=opts["voice"], speed=opts["speed"], lang=opts["lang"])

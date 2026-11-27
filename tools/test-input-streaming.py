@@ -201,10 +201,14 @@ check("voice object {\"id\": ...} accepted, stream_format audio streams", r.stat
 r, raw, _ = sse({"input": "Hello there.", "voice": {"id": "nope"}}); check("voice object with unknown id -> 400", r.status == 400)
 r, raw, _ = sse({"input": "Hello there.", "voice": 5}); check("non-string voice -> 400", r.status == 400)
 
+r, raw, _ = sse({"input": "One. Two.", "stream": True, "response_format": "pcm"})
+check("legacy \"stream\": true is ignored (plain non-chunked response)", r.status == 200 and r.getheader("Content-Length") is not None
+      and "chunked" not in (r.getheader("Transfer-Encoding") or ""), f"Content-Length={r.getheader('Content-Length')}")
+
 # 4. regressions
 c = http.client.HTTPConnection(host, port, timeout=60); c.request("POST", "/v1/audio/speech", body=json.dumps({"input": "Plain request."}), headers={"Content-Type": "application/json"})
 r = c.getresponse(); b = r.read(); check("regression: normal JSON request -> wav", r.status == 200 and b[:4] == b"RIFF", f"{len(b)} bytes")
-c.request("POST", "/v1/audio/speech", body=json.dumps({"input": "One. Two. Three.", "stream": True, "response_format": "pcm"}), headers={"Content-Type": "application/json"})
-r = c.getresponse(); b = r.read(); check("regression: stream=true on same keep-alive connection", r.status == 200 and pcm_secs(b) > 1.0, f"{pcm_secs(b):.2f}s")
+c.request("POST", "/v1/audio/speech", body=json.dumps({"input": "One. Two. Three.", "stream_format": "audio", "response_format": "pcm"}), headers={"Content-Type": "application/json"})
+r = c.getresponse(); b = r.read(); check("regression: stream_format=audio on same keep-alive connection", r.status == 200 and pcm_secs(b) > 1.0, f"{pcm_secs(b):.2f}s")
 c.request("GET", "/v1/voices"); r = c.getresponse(); d = json.loads(r.read()); check("regression: GET /v1/voices on same connection", r.status == 200 and len(d["data"]) == 54)
 print(f"\n{len(fails)} failure(s)" if fails else "\nall passed"); sys.exit(1 if fails else 0)

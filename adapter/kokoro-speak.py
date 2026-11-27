@@ -30,7 +30,7 @@ body = {"input": text, "speed": a.speed, "response_format": "wav"}
 if a.voice:
     body["voice"] = a.voice
 if a.stream:
-    body["stream"] = True
+    body["stream_format"] = "audio"
     if sys.stdout.isatty():
         sys.exit("error: --stream writes binary audio to stdout; pipe it into a player, e.g. "
                  "'| ffplay -nodisp -autoexit -loglevel error -i -', or redirect it to a file")

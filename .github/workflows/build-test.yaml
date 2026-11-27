@@ -65,7 +65,7 @@ jobs:
         run: |
           curl -sf -N -X POST http://127.0.0.1:18372/v1/audio/speech \
             -H 'Content-Type: application/json' \
-            -d '{"input":"First sentence here. And a second one follows it.","stream":true}' -o stream.wav
+            -d '{"input":"First sentence here. And a second one follows it.","stream_format":"audio"}' -o stream.wav
           ffprobe -v error -show_entries format=duration -of default=nw=1 stream.wav
 
       - name: CLI synthesis

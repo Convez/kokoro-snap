@@ -50,7 +50,7 @@ Play a stream as it arrives (raw PCM, no header, so any player copes):
 
 ```
 curl -sN -X POST http://127.0.0.1:18372/v1/audio/speech -H 'Content-Type: application/json' \
-  -d '{"input":"One sentence. Another one. A third.","stream":true,"response_format":"pcm"}' \
+  -d '{"input":"One sentence. Another one. A third.","stream_format":"audio","response_format":"pcm"}' \
   | ffplay -nodisp -autoexit -f s16le -ar 24000 -ch_layout mono -
 ```
 
@@ -86,7 +86,6 @@ c.audio.speech.create(model="kokoro-82m", voice="af_heart", input="Hello", respo
 These are specific to this snap family; OpenAI clients do not know them. Audio starts after the first complete
 sentence (ends with `.` `!` `?` `...`, a CJK end mark, or a newline); text without an end mark is spoken when the input ends.
 
-- `"stream": true` in the JSON body: same as `stream_format: "audio"`.
 - **Chunked request bodies** (`Transfer-Encoding: chunked`) on `POST /v1/audio/speech`.
 - `GET /v1/voices`, `GET /v1/languages`: the voices and languages (`kokoro voices`, `kokoro languages`).
 - **Text stream**, `POST /v1/audio/speech/stream`: plain text in (chunked or fixed length), audio out. Options go in the
