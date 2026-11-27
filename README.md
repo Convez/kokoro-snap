@@ -50,7 +50,7 @@ Play a stream as it arrives (raw PCM, no header, so any player copes):
 
 ```
 curl -sN -X POST http://127.0.0.1:18372/v1/audio/speech -H 'Content-Type: application/json' \
-  -d '{"input":"One sentence. Another one. A third.","stream":true,"response_format":"pcm"}' \
+  -d '{"input":"One sentence. Another one. A third.","stream_format":"audio","response_format":"pcm"}' \
   | ffplay -nodisp -autoexit -f s16le -ar 24000 -ch_layout mono -
 ```
 
@@ -59,41 +59,62 @@ Newer ffplay rejects `-ac 1`; use `-ch_layout mono`.)
 
 Not supported: caller-supplied timings, word timestamps, mp3/opus/flac output.
 
-## Streaming input and output over the API
+## OpenAI compatibility and Kokoro extensions
 
-Besides `POST /v1/audio/speech` (JSON in, audio out; `"stream": true` streams the audio back one sentence at a time),
-there are two ways to feed text in while audio comes out. Audio starts after the first complete sentence
-(ends with `.` `!` `?` `...`, a CJK end mark, or a newline); text without an end mark is spoken when the input ends.
+`POST /v1/audio/speech` follows OpenAI's `createSpeech` (checked against the OpenAI OpenAPI spec and `openai-python`):
+`model`, `input`, `voice`, `response_format`, `speed`, `stream_format`. Any OpenAI client works against it:
 
-**Chunked request bodies** are accepted everywhere (`Transfer-Encoding: chunked`), so HTTP clients that stream a JSON body work.
-
-**Text stream** (plain text in, audio out, one HTTP request). Options go in the query string:
-`voice`, `speed`, `response_format` (`wav` or `pcm`), `lang`.
-
-```
-# text arrives over time, audio comes back as it is generated (pcm: no header, plays everywhere)
-( echo -n "First sentence. "; sleep 2; echo -n "Second sentence." ) \
-  | curl -sN -X POST 'http://127.0.0.1:18372/v1/audio/speech/stream?voice=af_heart&response_format=pcm' \
-      -H 'Transfer-Encoding: chunked' -H 'Content-Type: text/plain' --data-binary @- \
-  | ffplay -nodisp -autoexit -loglevel error -f s16le -ar 24000 -ch_layout mono -
+```python
+from openai import OpenAI
+c = OpenAI(base_url="http://127.0.0.1:18372/v1", api_key="unused")
+c.audio.speech.create(model="kokoro-82m", voice="af_heart", input="Hello", response_format="wav")
 ```
 
-**WebSocket** at `ws://127.0.0.1:18372/v1/audio/speech/ws?voice=af_heart&speed=1.0` (query: `voice`, `speed`, `lang`).
-The server sends `{"type":"ready","format":"pcm_s16le","sample_rate":24000,"channels":1,"voice":...}`, then:
-
-| Client sends (JSON text message) | Server replies |
+| OpenAI feature | Kokoro |
 |---|---|
-| `{"type":"text","text":"Some text. "}` | binary frames of raw pcm (s16le, 24 kHz, mono), one per sentence once a sentence is complete |
-| `{"type":"config","voice":"bf_emma","speed":1.1}` | `{"type":"config",...}` (applies to later sentences) |
-| `{"type":"flush"}` | speaks any buffered text, then `{"type":"flushed"}` |
-| `{"type":"end"}` | speaks any buffered text, `{"type":"done"}`, then closes (1000) |
+| `stream_format: "audio"` | Supported: chunked audio, one chunk per sentence. |
+| `stream_format: "sse"` | Supported: `text/event-stream` with `speech.audio.delta` events (base64 audio in `response_format`) and a final `speech.audio.done` event. Kokoro does not meter tokens: `usage.input_tokens` is the word count of the input, `output_tokens` is 0. |
+| `voice` | Kokoro voice names (`af_heart`, `bf_emma`, ...; see `kokoro voices`), not OpenAI's (`alloy`, ...). `{"id": "bf_emma"}` is accepted too. |
+| `response_format` | `wav` (default here; OpenAI's default is `mp3`) and `pcm` only. `mp3`, `opus`, `aac`, `flac` return 400. |
+| `speed` | 0.5 to 2.0 (OpenAI: 0.25 to 4.0). |
+| `instructions` | Accepted and ignored. |
+| `input` length | Not limited to 4096 characters. |
+| authentication | None. Any API key is accepted. |
 
-Errors come back as `{"type":"error","message":...}` and the socket stays open. Client frames must be masked (as any
-WebSocket client does); messages are limited to 1 MiB. A browser can use it directly (`new WebSocket(...)`), as long as the
-page is served from the same origin or a host that does not enforce CORS for sockets; there is no authentication.
-Synthesis runs in the request thread, and parallel streams share the CPU.
+### Kokoro extensions (not part of the OpenAI API)
 
-Tests for all of this: `python3 tools/test-input-streaming.py 127.0.0.1:18372` (standard library only).
+These are specific to this snap family; OpenAI clients do not know them. Audio starts after the first complete
+sentence (ends with `.` `!` `?` `...`, a CJK end mark, or a newline); text without an end mark is spoken when the input ends.
+
+- **Chunked request bodies** (`Transfer-Encoding: chunked`) on `POST /v1/audio/speech`.
+- `GET /v1/voices`, `GET /v1/languages`: the voices and languages (`kokoro voices`, `kokoro languages`).
+- **Text stream**, `POST /v1/audio/speech/stream`: plain text in (chunked or fixed length), audio out. Options go in the
+  query string: `voice`, `speed`, `response_format` (`wav` or `pcm`), `lang`.
+
+  ```
+  ( echo -n "First sentence. "; sleep 2; echo -n "Second sentence." ) \
+    | curl -sN -X POST 'http://127.0.0.1:18372/v1/audio/speech/stream?voice=af_heart&response_format=pcm' \
+        -H 'Transfer-Encoding: chunked' -H 'Content-Type: text/plain' --data-binary @- \
+    | ffplay -nodisp -autoexit -loglevel error -f s16le -ar 24000 -ch_layout mono -
+  ```
+
+- **WebSocket**, `ws://127.0.0.1:18372/v1/audio/speech/ws?voice=af_heart&speed=1.0` (query: `voice`, `speed`, `lang`).
+  This is a Kokoro protocol, not OpenAI's Realtime API (which is a conversation protocol). The server sends
+  `{"type":"ready","format":"pcm_s16le","sample_rate":24000,"channels":1,"voice":...}`, then:
+
+  | Client sends (JSON text message) | Server replies |
+  |---|---|
+  | `{"type":"text","text":"Some text. "}` | binary frames of raw pcm (s16le, 24 kHz, mono), one per sentence once a sentence is complete |
+  | `{"type":"config","voice":"bf_emma","speed":1.1}` | `{"type":"config",...}` (applies to later sentences) |
+  | `{"type":"flush"}` | speaks any buffered text, then `{"type":"flushed"}` |
+  | `{"type":"end"}` | speaks any buffered text, `{"type":"done"}`, then closes (1000) |
+
+  Errors come back as `{"type":"error","message":...}` and the socket stays open. Client frames must be masked (as any
+  WebSocket client does); messages are limited to 1 MiB. There is no authentication and no `Origin` check, so keep the
+  service on `127.0.0.1` or behind a firewall. Parallel streams share the CPU.
+
+Tests: `python3 tools/test-input-streaming.py 127.0.0.1:18372` (standard library only) for the extensions, and
+`uv run --no-project --python 3.12 --with openai python tools/test-openai-sdk.py http://127.0.0.1:18372/v1` for the OpenAI API through the official SDK.
 
 ## Languages
 

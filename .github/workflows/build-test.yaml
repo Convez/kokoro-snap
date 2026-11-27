@@ -25,7 +25,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg jq
-          pip install --user "huggingface_hub[cli]"
+          pip install --user "huggingface_hub[cli]" uv
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Init (fetch pinned weights, verify sha256)
@@ -65,7 +65,7 @@ jobs:
         run: |
           curl -sf -N -X POST http://127.0.0.1:18372/v1/audio/speech \
             -H 'Content-Type: application/json' \
-            -d '{"input":"First sentence here. And a second one follows it.","stream":true}' -o stream.wav
+            -d '{"input":"First sentence here. And a second one follows it.","stream_format":"audio"}' -o stream.wav
           ffprobe -v error -show_entries format=duration -of default=nw=1 stream.wav
 
       - name: CLI synthesis
@@ -76,9 +76,11 @@ jobs:
       - name: Input streaming tests (chunked body, text stream, WebSocket)
         run: python3 tools/test-input-streaming.py 127.0.0.1:18372
 
+      - name: OpenAI SDK tests
+        run: uv run --no-project --python 3.12 --with openai python tools/test-openai-sdk.py http://127.0.0.1:18372/v1
+
       - name: Whisper round trip (WER <= 0.15)
         run: |
-          pip install --user uv
           out=$(uv run --no-project --python 3.12 --with faster-whisper --with soundfile python tools/wer-roundtrip.py api.wav cli.wav)
           echo "$out"
           echo "$out" | awk -F'WER=' '{ if ($2+0 > 0.15) bad=1 } END { exit bad }'
