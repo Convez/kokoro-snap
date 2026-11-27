@@ -120,6 +120,11 @@ jobs:
           kokoro voices | head -3
           kokoro languages | head -3
 
+      - name: OpenAI SDK and input streaming tests
+        run: |
+          python3 tools/test-input-streaming.py 127.0.0.1:18372
+          uv run --no-project --python 3.12 --with openai python tools/test-openai-sdk.py http://127.0.0.1:18372/v1
+
       - name: Whisper round trip (WER <= 0.15)
         run: |
           out=$(uv run --no-project --python 3.12 --with faster-whisper --with soundfile python tools/wer-roundtrip.py api.wav cli.wav)

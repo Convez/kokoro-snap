@@ -113,7 +113,8 @@ sentence (ends with `.` `!` `?` `...`, a CJK end mark, or a newline); text witho
   WebSocket client does); messages are limited to 1 MiB. There is no authentication and no `Origin` check, so keep the
   service on `127.0.0.1` or behind a firewall. Parallel streams share the CPU.
 
-Tests: `python3 tools/test-input-streaming.py 127.0.0.1:18372` (standard library only).
+Tests: `python3 tools/test-input-streaming.py 127.0.0.1:18372` (standard library only) for the extensions, and
+`uv run --no-project --python 3.12 --with openai python tools/test-openai-sdk.py http://127.0.0.1:18372/v1` for the OpenAI API through the official SDK.
 
 ## Languages
 
