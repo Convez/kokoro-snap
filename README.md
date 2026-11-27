@@ -59,6 +59,42 @@ Newer ffplay rejects `-ac 1`; use `-ch_layout mono`.)
 
 Not supported: caller-supplied timings, word timestamps, mp3/opus/flac output.
 
+## Streaming input and output over the API
+
+Besides `POST /v1/audio/speech` (JSON in, audio out; `"stream": true` streams the audio back one sentence at a time),
+there are two ways to feed text in while audio comes out. Audio starts after the first complete sentence
+(ends with `.` `!` `?` `...`, a CJK end mark, or a newline); text without an end mark is spoken when the input ends.
+
+**Chunked request bodies** are accepted everywhere (`Transfer-Encoding: chunked`), so HTTP clients that stream a JSON body work.
+
+**Text stream** (plain text in, audio out, one HTTP request). Options go in the query string:
+`voice`, `speed`, `response_format` (`wav` or `pcm`), `lang`.
+
+```
+# text arrives over time, audio comes back as it is generated (pcm: no header, plays everywhere)
+( echo -n "First sentence. "; sleep 2; echo -n "Second sentence." ) \
+  | curl -sN -X POST 'http://127.0.0.1:18372/v1/audio/speech/stream?voice=af_heart&response_format=pcm' \
+      -H 'Transfer-Encoding: chunked' -H 'Content-Type: text/plain' --data-binary @- \
+  | ffplay -nodisp -autoexit -loglevel error -f s16le -ar 24000 -ch_layout mono -
+```
+
+**WebSocket** at `ws://127.0.0.1:18372/v1/audio/speech/ws?voice=af_heart&speed=1.0` (query: `voice`, `speed`, `lang`).
+The server sends `{"type":"ready","format":"pcm_s16le","sample_rate":24000,"channels":1,"voice":...}`, then:
+
+| Client sends (JSON text message) | Server replies |
+|---|---|
+| `{"type":"text","text":"Some text. "}` | binary frames of raw pcm (s16le, 24 kHz, mono), one per sentence once a sentence is complete |
+| `{"type":"config","voice":"bf_emma","speed":1.1}` | `{"type":"config",...}` (applies to later sentences) |
+| `{"type":"flush"}` | speaks any buffered text, then `{"type":"flushed"}` |
+| `{"type":"end"}` | speaks any buffered text, `{"type":"done"}`, then closes (1000) |
+
+Errors come back as `{"type":"error","message":...}` and the socket stays open. Client frames must be masked (as any
+WebSocket client does); messages are limited to 1 MiB. A browser can use it directly (`new WebSocket(...)`), as long as the
+page is served from the same origin or a host that does not enforce CORS for sockets; there is no authentication.
+Synthesis runs in the request thread, and parallel streams share the CPU.
+
+Tests for all of this: `python3 tools/test-input-streaming.py 127.0.0.1:18372` (standard library only).
+
 ## Languages
 
 Phonemes come from espeak-ng through kokoro-onnx 0.6.1. The voice prefix picks the language.

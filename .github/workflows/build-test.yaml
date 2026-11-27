@@ -73,6 +73,9 @@ jobs:
           kokoro speak "The quick brown fox jumps over the lazy dog." -o cli.wav
           ffprobe -v error -show_entries format=duration -of default=nw=1 cli.wav
 
+      - name: Input streaming tests (chunked body, text stream, WebSocket)
+        run: python3 tools/test-input-streaming.py 127.0.0.1:18372
+
       - name: Whisper round trip (WER <= 0.15)
         run: |
           pip install --user uv
