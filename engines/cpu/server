@@ -3,8 +3,7 @@
 port="$(modelctl get http.port)"
 host="$(modelctl get http.host)"
 voice="$(modelctl get default-voice)"
-# Not `modelctl model`: it reads the host hardware, which needs hardware-observe. `status` does not.
-model_name="$(modelctl status --format=json | jq -er .model.name)"
+model_name="$(modelctl model --format=json | jq -er .name)"
 
 set -x
 # TODO: kokoro-adapter is not written yet (OpenAI-compatible /v1/audio/speech + /v1/models).

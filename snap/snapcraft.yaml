@@ -66,6 +66,7 @@ apps:
     command: bin/kokoro.sh
     completer: bin/kokoro-completer.bash
     plugs:
+      - hardware-observe
       - opengl
       - network
       - home
@@ -75,6 +76,7 @@ apps:
     daemon: simple
     plugs:
       - network-bind
+      - hardware-observe
       - opengl
       - home
 

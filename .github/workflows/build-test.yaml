@@ -38,8 +38,11 @@ jobs:
         run: |
           ls -la *.snap *.comp
           sudo snap install --dangerous *.snap *.comp
+          # Same order as dev/install.sh: the service cannot score engines before
+          # hardware-observe is connected, so stop it, connect, then start.
           sudo snap stop kokoro
           sudo snap connect kokoro:home
+          sudo snap connect kokoro:hardware-observe
           sudo snap start kokoro
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:18372/v1/models && break; sleep 2; done
 

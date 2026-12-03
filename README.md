@@ -13,6 +13,7 @@ through an OpenAI-compatible HTTP API and a CLI. Built on the inference-snaps co
 
 ```
 sudo snap install ./kokoro_*.snap ./kokoro+*.comp --dangerous
+sudo snap connect kokoro:hardware-observe   # needed for engine selection
 sudo snap restart kokoro.server
 kokoro status
 ```
