@@ -19,12 +19,20 @@ main_help() {
       print "  voices       List available voices"
       print "  languages    List available languages"
       print ""
+      print "Shell Completion:"
+      print "  completion   Generate the completion script for bash, zsh or fish"
+      print ""
       done = 1
     }
     { print }'
 }
 
 case "${1:-}" in
+  __complete)
+    # What the shell completion scripts call (hidden verb): modelctl's answers plus the speech verbs.
+    shift
+    exec python3 "$SNAP/bin/kokoro-complete.py" "$@"
+    ;;
   speak|voices|languages)
     cmd="$1"
     shift

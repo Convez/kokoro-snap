@@ -13,7 +13,6 @@ through an OpenAI-compatible HTTP API and a CLI. Built on the inference-snaps co
 
 ```
 sudo snap install ./kokoro_*.snap ./kokoro+*.comp --dangerous
-sudo snap connect kokoro:hardware-observe   # needed for engine selection
 sudo snap restart kokoro.server
 kokoro status
 ```
@@ -58,6 +57,21 @@ curl -sN -X POST http://127.0.0.1:18372/v1/audio/speech -H 'Content-Type: applic
 Newer ffplay rejects `-ac 1`; use `-ch_layout mono`.)
 
 Not supported: caller-supplied timings, word timestamps, mp3/opus/flac output.
+
+## Tab completion
+
+Completes the verbs (including `speak`, `voices`, `languages`), flags, config keys for `get`/`set`/`unset`, engine and
+model names, and values: `kokoro speak --voice <TAB>` lists the voices from the running service, `--speed` offers
+common speeds, `-o` completes file names.
+
+- **bash**: automatic, snapd installs it with the snap (open a new shell). Needs the `bash-completion` package.
+- **zsh**: `kokoro completion zsh > "${fpath[1]}/_kokoro"` once, then restart zsh (needs `compinit`).
+- **fish**: `kokoro completion fish > ~/.config/fish/completions/kokoro.fish`.
+- **sh / dash**: POSIX `sh` has no programmable completion, so there is nothing to install. Use bash, zsh or fish.
+
+snapd only supports bash completers for snaps, which is why zsh and fish need the one-line setup. The scripts are
+modelctl's generated ones; they call `kokoro __complete` (a hidden verb) at every TAB, which is answered by
+`adapter/kokoro-complete.py`.
 
 ## OpenAI compatibility and Kokoro extensions
 

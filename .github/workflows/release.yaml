@@ -92,10 +92,8 @@ jobs:
       - name: Install snap and components
         run: |
           sudo snap install --dangerous ./*.snap ./*.comp
-          # Same order as dev/install.sh: connect before the service scores engines.
           sudo snap stop "$SNAP_NAME"
           sudo snap connect "$SNAP_NAME:home"
-          sudo snap connect "$SNAP_NAME:hardware-observe"
           sudo snap start "$SNAP_NAME"
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:18372/v1/models && break; sleep 2; done
 

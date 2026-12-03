@@ -64,9 +64,8 @@ slots:
 apps:
   kokoro:
     command: bin/kokoro.sh
-    completer: bin/snap-completer.bash
+    completer: bin/kokoro-completer.bash
     plugs:
-      - hardware-observe
       - opengl
       - network
       - home
@@ -76,7 +75,6 @@ apps:
     daemon: simple
     plugs:
       - network-bind
-      - hardware-observe
       - opengl
       - home
 
@@ -128,6 +126,7 @@ parts:
     organize:
       "server.sh": bin/
       "kokoro.sh": bin/
+      "kokoro-completer.bash": bin/
 
   adapter:
     source: adapter
@@ -140,6 +139,7 @@ parts:
       "kokoro-speak.py": bin/kokoro-speak.py
       "kokoro-voices.py": bin/kokoro-voices.py
       "kokoro-languages.py": bin/kokoro-languages.py
+      "kokoro-complete.py": bin/kokoro-complete.py
 
   local-component-files:
     plugin: cmake
