@@ -1,23 +1,20 @@
-# Manual release: build the snap and its components, run the Definition-of-Done checks on the
-# built artifacts, then upload to the Snap Store and release to the chosen channel.
+# Build the snap and its components, run the Definition-of-Done checks on the built artifacts, then upload to
+# the Snap Store. Runs on pull requests, and manually. The ref decides the login and channel:
 #
-# Needs the repo secret SNAPCRAFT_STORE_CREDENTIALS (see "Releasing" in README.md).
-# Use dry-run to build and test without uploading (no secret needed).
+#   main               STORE_LOGIN_MAIN  ->  latest/edge, then smoke test the store build, then promote to latest/beta
+#   pull request/branch STORE_LOGIN_PR   ->  latest/edge/<branch>  (a store branch, not promoted anywhere)
+#
+# Pull requests from forks get no secrets, so they are skipped. Pushes that only change .github/ do not trigger it.
+# Use dry-run (manual run) to build and test without uploading (no secret needed).
 name: Release
 
 on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths-ignore:
+      - ".github/**"
   workflow_dispatch:
     inputs:
-      channel:
-        description: Snap Store channel to release to
-        required: true
-        type: choice
-        default: edge
-        options:
-          - edge
-          - beta
-          - candidate
-          - stable
       dry-run:
         description: Build and test only, do not upload
         required: true
@@ -25,21 +22,30 @@ on:
         default: false
 
 # One release at a time
+# Releases from main queue. A newer push to the same pull request cancels the older run of that PR.
 concurrency:
-  group: release
-  cancel-in-progress: false
+  group: release-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'main-or-manual' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 env:
   SNAP_NAME: kokoro
+  STORE_TRACK: latest
 
 jobs:
   release:
-    name: Build, test and release (${{ inputs.channel }}${{ inputs.dry-run && ', dry run' || '' }})
+    name: Build, test and release (${{ github.head_ref || github.ref_name }}${{ inputs.dry-run && ', dry run' || '' }})
+    # Releases only from canonical (forks may dry-run by hand). A PR from a fork has no secrets: skip it.
+    if: >-
+      (github.repository == 'canonical/kokoro-snap' || inputs.dry-run) &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    outputs:
+      channel: ${{ steps.target.outputs.channel }}
+      promote: ${{ steps.target.outputs.promote }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -47,27 +53,40 @@ jobs:
           fetch-depth: 0
           submodules: true
 
-      - name: Check channel against grade
+      - name: Select channel and store login
+        id: target
+        env:
+          REF_NAME: ${{ github.head_ref || github.ref_name }}
+          ON_MAIN: ${{ github.ref == 'refs/heads/main' }}
         run: |
-          # The store rejects candidate/stable for a snap whose grade is devel.
-          # Do not flip the grade here: promote it in snap/snapcraft.yaml once the DoD holds.
-          grade="$(awk '/^grade:/ {print $2}' snap/snapcraft.yaml)"
-          echo "grade in snap/snapcraft.yaml: $grade, channel: ${{ inputs.channel }}"
-          case "${{ inputs.channel }}" in
-            candidate|stable)
-              if [ "$grade" != "stable" ]; then
-                echo "::error::grade is '$grade'; releasing to ${{ inputs.channel }} needs 'grade: stable'. Use edge or beta, or change the grade in a reviewed commit."
-                exit 1
-              fi ;;
-          esac
+          if [ "$ON_MAIN" = "true" ]; then
+            channel="$STORE_TRACK/edge"
+            login=STORE_LOGIN_MAIN
+            promote=true
+          else
+            # latest/edge/<branch>: sanitised to lower case a-z 0-9 and '-'. The 40 character cap is my own
+            # conservative choice, not a documented store limit.
+            branch="$(echo "$REF_NAME" | tr 'A-Z' 'a-z' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//' | cut -c1-40 | sed -E 's/-+$//')"
+            [ -n "$branch" ] || { echo "::error::cannot derive a store branch name from '$REF_NAME'"; exit 1; }
+            channel="$STORE_TRACK/edge/$branch"
+            login=STORE_LOGIN_PR
+            promote=false
+          fi
+          echo "ref: $REF_NAME -> channel: $channel, login: $login, promote to beta: $promote"
+          {
+            echo "channel=$channel"
+            echo "login=$login"
+            echo "promote=$promote"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Check store credentials
         if: ${{ !inputs.dry-run }}
         env:
-          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+          LOGIN_NAME: ${{ steps.target.outputs.login }}
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ github.ref == 'refs/heads/main' && secrets.STORE_LOGIN_MAIN || secrets.STORE_LOGIN_PR }}
         run: |
           if [ -z "$SNAPCRAFT_STORE_CREDENTIALS" ]; then
-            echo "::error::Secret SNAPCRAFT_STORE_CREDENTIALS is not set. See 'Releasing' in README.md, or run with dry-run."
+            echo "::error::Secret $LOGIN_NAME is not set. See 'Releasing' in README.md, or run with dry-run."
             exit 1
           fi
           sudo snap install snapcraft --classic
@@ -140,9 +159,10 @@ jobs:
       - name: Upload to Snap Store
         if: ${{ !inputs.dry-run }}
         env:
-          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ github.ref == 'refs/heads/main' && secrets.STORE_LOGIN_MAIN || secrets.STORE_LOGIN_PR }}
+          CHANNEL: ${{ steps.target.outputs.channel }}
         run: |
-          channel="${{ inputs.channel }}"
+          channel="$CHANNEL"
           snap_file="$(ls ./*.snap)"
           [ "$(echo "$snap_file" | wc -l)" -eq 1 ] || { echo "::error::expected exactly one .snap file"; exit 1; }
           component_args=()
@@ -172,11 +192,53 @@ jobs:
 
       - name: Summary
         if: always()
+        env:
+          REF_NAME: ${{ github.head_ref || github.ref_name }}
         run: |
           {
             echo "### Release"
-            echo "- **Channel:** ${{ inputs.channel }}"
+            echo "- **Ref:** $REF_NAME"
+            echo "- **Channel:** ${{ steps.target.outputs.channel }}"
             echo "- **Dry run:** ${{ inputs.dry-run }}"
             echo "- **Commit:** $(git rev-parse --short HEAD)"
             echo "- **Artifacts:** $(ls ./*.snap ./*.comp 2>/dev/null | tr '\n' ' ')"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # main only: install the build that was just uploaded to latest/edge and run the shared smoke test.
+  smoke-test:
+    name: Smoke test ${{ needs.release.outputs.channel }}
+    needs: [release]
+    if: ${{ !inputs.dry-run && needs.release.outputs.promote == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Refresh/Install snapd
+        run: sudo snap refresh snapd || sudo snap install snapd
+
+      - name: Install the uploaded snap
+        run: sudo snap install "$SNAP_NAME" --channel "${{ needs.release.outputs.channel }}"
+
+      - name: Run smoke tests
+        uses: canonical/inference-snaps-dev/.github/actions/smoke-test@v2
+        with:
+          snap-name: ${{ env.SNAP_NAME }}
+          engine: cpu
+          # TODO: a TTS smoke feature in inference-snaps-dev (supported today: openai_models, openai_chat_text)
+          features: openai_models
+
+  promote-beta:
+    name: Promote to latest/beta
+    needs: [release, smoke-test]
+    if: ${{ !inputs.dry-run && needs.release.outputs.promote == 'true' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Install snapcraft
+        run: sudo snap install snapcraft --classic
+
+      - name: Promote
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.STORE_LOGIN_MAIN }}
+        run: |
+          snapcraft promote "$SNAP_NAME" --yes \
+            --from-channel "$STORE_TRACK/edge" \
+            --to-channel "$STORE_TRACK/beta"
