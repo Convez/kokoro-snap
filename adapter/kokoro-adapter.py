@@ -183,6 +183,10 @@ class Synth:
 class App:
     def __init__(self, a):
         self.k = Kokoro(a.model_file, a.voices_file)
+        # np.load() of an .npz is lazy and every lookup reads through one shared zip file handle. The server is
+        # threaded, so parallel requests raced on it ("BadZipFile: Overlapped entries"). Read every voice once, up front.
+        npz = self.k.voices
+        self.k.voices = {name: np.array(npz[name]) for name in npz.files}
         self.voices = self.k.get_voices()
         self.name = a.model_name
         self.default_voice = a.default_voice
