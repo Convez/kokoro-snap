@@ -165,7 +165,7 @@ Whisper round trip (WER limit 0.15). It does not publish to the Snap Store.
 
 ## Releasing
 
-`.github/workflows/release.yaml` ("Release", manual) builds the snap and both components, installs them on the
+`.github/workflows/release.yaml` ("Release", runs on pull requests and manually) builds the snap and both components, installs them on the
 runner, runs the same checks as CI (status, API, streaming, SDK, CLI, voices, languages, Whisper WER <= 0.15) and only then
 uploads to the Snap Store with `snapcraft upload --component ... --release=<channel>`. The ref you run it on decides
 the login and the channel:
@@ -173,7 +173,10 @@ the login and the channel:
 | Run on | Secret | Channel | Then |
 |---|---|---|---|
 | `main` | `STORE_LOGIN_MAIN` | `latest/edge` | installs the uploaded build, runs the shared smoke test, promotes to `latest/beta` |
-| any other branch | `STORE_LOGIN_PR` | `latest/edge/<branch>` | nothing, the branch build is not promoted |
+| a pull request, or any other branch (manual run) | `STORE_LOGIN_PR` | `latest/edge/<branch>` | nothing, the branch build is not promoted |
+
+Pull requests from forks get no secrets, so the workflow skips them. Pushes that only change `.github/` do not trigger it.
+A newer push to the same pull request cancels the older run.
 
 Both secrets are organisation or repository secrets managed by the owners of the `canonical` repositories, not set
 by hand here. Tick **dry-run** to build and test without uploading (no secret needed, artifacts kept for 3 days).

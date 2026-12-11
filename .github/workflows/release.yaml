@@ -1,13 +1,18 @@
-# Manual release: build the snap and its components, run the Definition-of-Done checks on the
-# built artifacts, then upload to the Snap Store. The ref you run it on decides the login and channel:
+# Build the snap and its components, run the Definition-of-Done checks on the built artifacts, then upload to
+# the Snap Store. Runs on pull requests, and manually. The ref decides the login and channel:
 #
-#   main        STORE_LOGIN_MAIN  ->  latest/edge, then smoke test the store build, then promote to latest/beta
-#   any branch  STORE_LOGIN_PR    ->  latest/edge/<branch>  (a store branch, not promoted anywhere)
+#   main               STORE_LOGIN_MAIN  ->  latest/edge, then smoke test the store build, then promote to latest/beta
+#   pull request/branch STORE_LOGIN_PR   ->  latest/edge/<branch>  (a store branch, not promoted anywhere)
 #
-# Use dry-run to build and test without uploading (no secret needed).
+# Pull requests from forks get no secrets, so they are skipped. Pushes that only change .github/ do not trigger it.
+# Use dry-run (manual run) to build and test without uploading (no secret needed).
 name: Release
 
 on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths-ignore:
+      - ".github/**"
   workflow_dispatch:
     inputs:
       dry-run:
@@ -17,9 +22,10 @@ on:
         default: false
 
 # One release at a time
+# Releases from main queue. A newer push to the same pull request cancels the older run of that PR.
 concurrency:
-  group: release
-  cancel-in-progress: false
+  group: release-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'main-or-manual' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -30,8 +36,11 @@ env:
 
 jobs:
   release:
-    name: Build, test and release (${{ github.ref_name }}${{ inputs.dry-run && ', dry run' || '' }})
-    if: github.repository == 'canonical/kokoro-snap' || inputs.dry-run # releases only from canonical, forks may dry-run
+    name: Build, test and release (${{ github.head_ref || github.ref_name }}${{ inputs.dry-run && ', dry run' || '' }})
+    # Releases only from canonical (forks may dry-run by hand). A PR from a fork has no secrets: skip it.
+    if: >-
+      (github.repository == 'canonical/kokoro-snap' || inputs.dry-run) &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     outputs:
@@ -47,7 +56,7 @@ jobs:
       - name: Select channel and store login
         id: target
         env:
-          REF_NAME: ${{ github.ref_name }}
+          REF_NAME: ${{ github.head_ref || github.ref_name }}
           ON_MAIN: ${{ github.ref == 'refs/heads/main' }}
         run: |
           if [ "$ON_MAIN" = "true" ]; then
@@ -183,10 +192,12 @@ jobs:
 
       - name: Summary
         if: always()
+        env:
+          REF_NAME: ${{ github.head_ref || github.ref_name }}
         run: |
           {
             echo "### Release"
-            echo "- **Ref:** ${{ github.ref_name }}"
+            echo "- **Ref:** $REF_NAME"
             echo "- **Channel:** ${{ steps.target.outputs.channel }}"
             echo "- **Dry run:** ${{ inputs.dry-run }}"
             echo "- **Commit:** $(git rev-parse --short HEAD)"
