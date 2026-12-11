@@ -166,29 +166,23 @@ Whisper round trip (WER limit 0.15). It does not publish to the Snap Store.
 ## Releasing
 
 `.github/workflows/release.yaml` ("Release", manual) builds the snap and both components, installs them on the
-runner, runs the same checks as CI (status, API, streaming, CLI, voices, languages, Whisper WER <= 0.15) and only then
-uploads to the Snap Store with `snapcraft upload --component ... --release=<channel>`.
+runner, runs the same checks as CI (status, API, streaming, SDK, CLI, voices, languages, Whisper WER <= 0.15) and only then
+uploads to the Snap Store with `snapcraft upload --component ... --release=<channel>`. The ref you run it on decides
+the login and the channel:
 
-One-time setup (by the snap owner):
+| Run on | Secret | Channel | Then |
+|---|---|---|---|
+| `main` | `STORE_LOGIN_MAIN` | `latest/edge` | installs the uploaded build, runs the shared smoke test, promotes to `latest/beta` |
+| any other branch | `STORE_LOGIN_PR` | `latest/edge/<branch>` | nothing, the branch build is not promoted |
 
-1. Register the name: `snapcraft register kokoro`.
-2. Export limited credentials and store them as the repo secret `SNAPCRAFT_STORE_CREDENTIALS`:
+Both secrets are organisation or repository secrets managed by the owners of the `canonical` repositories, not set
+by hand here. Tick **dry-run** to build and test without uploading (no secret needed, artifacts kept for 3 days).
+Without dry-run the workflow only releases from `canonical/kokoro-snap`.
 
-   ```
-   snapcraft export-login --snaps kokoro --channels edge,beta \
-     --acls package_access,package_push,package_update,package_release \
-     --expires "$(date -u -d '+1 year' +%Y-%m-%dT%H:%M:%SZ)" creds.txt
-   gh secret set SNAPCRAFT_STORE_CREDENTIALS --repo <owner>/kokoro-snap < creds.txt && shred -u creds.txt
-   ```
+Uploading a snap with components needs the account behind the login to be on the store's component upload allow-list.
 
-   Add `candidate,stable` to `--channels` once the grade is `stable`. Never commit `creds.txt`.
-
-Run it: Actions > Release > Run workflow, pick a channel. Tick **dry-run** to build and test without uploading
-(no secret needed; the artifacts are kept for 3 days).
-
-`grade` is `devel` in `snap/snapcraft.yaml`, so the store only accepts `edge` and `beta`. The workflow refuses
-`candidate`/`stable` until you change the grade in a reviewed commit. It does not edit the grade or the version
-itself. The version comes from `snap/snapcraft.yaml` (modelctl version plus the git hash).
+`grade` is `devel` in `snap/snapcraft.yaml`, so the store only accepts `edge` and `beta`. The workflow never edits
+the grade or the version; the version comes from `snap/snapcraft.yaml` (modelctl version plus the git hash).
 
 ## Licences
 
