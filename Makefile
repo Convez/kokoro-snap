@@ -2,9 +2,9 @@ SHELL := /bin/bash
 
 .PHONY: all help init build install upload smoke-test install-deps init-submodules download-models
 
-# `hf` comes from the Nix dev shell (flake.nix + nix-direnv). Run `direnv allow`
-# or `nix develop` first. No pipx / host install needed.
-hf := hf
+# Use `hf` from the Nix dev shell (flake.nix + nix-direnv) when it is on PATH. Otherwise (CI runners,
+# canonical/inference-snaps-dev build-publish-snap.yaml) run it through pipx, like the other inference snaps.
+hf := $(shell command -v hf >/dev/null 2>&1 && echo hf || echo 'pipx run --spec "huggingface_hub[cli]" hf')
 
 # TODO: Replace with snap name
 SNAP_NAME ?= kokoro
@@ -45,9 +45,10 @@ smoke-test: ## Run smoke tests (override with SNAP_NAME=... ENGINE=...)
 #
 
 install-deps:
-	@command -v $(hf) >/dev/null 2>&1 || { \
-		echo "hf not found: enter the Nix dev shell (direnv allow / nix develop)"; \
-		exit 1; \
+	@# Need either `hf` (Nix dev shell) or pipx (to run the hf CLI).
+	@command -v hf >/dev/null 2>&1 || command -v pipx >/dev/null 2>&1 || { \
+		sudo apt-get update; \
+		sudo apt-get install -y pipx; \
 	}
 
 init-submodules:
