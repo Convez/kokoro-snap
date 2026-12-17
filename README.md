@@ -160,14 +160,18 @@ make init      # fetch pinned weights, verify sha256 (SHA256SUMS.model), build v
 make build     # snapcraft pack -> kokoro_*.snap + two .comp files
 ```
 
-CI (`.github/workflows/build-test.yaml`) builds, installs, and checks status, API audio, streaming, CLI audio, and a
-Whisper round trip (WER limit 0.15). It does not publish to the Snap Store.
+CI (`.github/workflows/build-test.yaml`) builds the snap and components once, uploads them as a GitHub Actions
+artifact, then installs and tests that exact artifact (status, API audio, streaming, CLI audio, SDK checks, and Whisper
+round trip with WER <= 0.15). The separate test job does not rebuild the package. Normal pushes and pull requests
+never publish to the Snap Store.
 
 ## Releasing
 
-`.github/workflows/release.yaml` ("Release", manual) builds the snap and both components, installs them on the
-runner, runs the same checks as CI (status, API, streaming, CLI, voices, languages, Whisper WER <= 0.15) and only then
-uploads to the Snap Store with `snapcraft upload --component ... --release=<channel>`.
+The same **Build, test and release** workflow supports manual releases. Its `release` job downloads the artifact from
+the successful build job and publishes the already-tested snap/components with
+`snapcraft upload --component ... --release=<channel>`; it does not rebuild them. The manual workflow defaults to a
+dry run; explicitly set **dry-run** to false to publish to the selected channel. The package artifact is retained for
+7 days.
 
 One-time setup (by the snap owner):
 
@@ -183,8 +187,8 @@ One-time setup (by the snap owner):
 
    Add `candidate,stable` to `--channels` once the grade is `stable`. Never commit `creds.txt`.
 
-Run it: Actions > Release > Run workflow, pick a channel. Tick **dry-run** to build and test without uploading
-(no secret needed; the artifacts are kept for 3 days).
+Run it: Actions > Build, test and release > Run workflow, then pick a channel. Leave **dry-run** checked for a test-only
+run; uncheck it only when you intend to publish (the `SNAPCRAFT_STORE_CREDENTIALS` secret is required).
 
 `grade` is `devel` in `snap/snapcraft.yaml`, so the store only accepts `edge` and `beta`. The workflow refuses
 `candidate`/`stable` until you change the grade in a reviewed commit. It does not edit the grade or the version
